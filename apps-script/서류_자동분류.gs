@@ -15,11 +15,10 @@
  *
  * 설치 (한 번만 · 공용 계정으로 로그인한 상태에서)
  *   1. script.google.com → 새 프로젝트 → 이 파일 전체 붙여넣기
- *   2. 왼쪽 ⚙ 프로젝트 설정 → 스크립트 속성에 아래 4개 추가
+ *   2. 왼쪽 ⚙ 프로젝트 설정 → 스크립트 속성에 아래 2개 추가
  *        ANTHROPIC_API_KEY   AI 판독용 키
  *        DOC_INTAKE_SECRET   Supabase 금고(Vault) doc_intake_secret 과 같은 값
- *        INBOX_FOLDER_ID     「받은 서류」 폴더 주소의 folders/ 뒤 글자
- *        REVIEW_FOLDER_ID    「확인 필요」 폴더 주소의 folders/ 뒤 글자
+ *      (「받은 서류」·그 안의 「확인 필요」 폴더는 처음 실행할 때 내 드라이브에 저절로 생긴다 — showFolders 로 주소 확인)
  *   3. 함수 목록에서 testDocIntake 실행 → 권한 승인 → 실행 로그 확인 (파일을 옮기지 않고 판독만 해 본다)
  *   4. 괜찮으면 setupDocIntake 실행 → 10분마다 자동으로 돈다
  * 되돌리기: removeDocIntake 실행 (트리거 제거. 이미 옮긴 파일은 기록 시트의 '원래 이름'을 보고 되돌린다)
@@ -36,6 +35,8 @@ var MAX_FILES_PER_RUN = 8;               // 한 번에 처리할 파일 수 (실
 var MAX_BYTES = 20 * 1024 * 1024;        // 이보다 큰 파일은 읽지 않고 「확인 필요」로
 var TIMER_MINUTES = 10;
 var LOG_SHEET_NAME = "서류 자동분류 기록";
+var INBOX_NAME = "받은 서류";
+var REVIEW_NAME = "확인 필요";
 
 // CRM 서류현황 목록 — supabase/functions/doc-intake · App.js 의 DOC_LIST 와 글자 단위로 같아야 한다
 var DOC_LIST = ["사업자등록증","최근 3년치 재무제표 (23년~25년)","최근 3년치 부가세 증명원 (23년~25년)","법인 기업 금융거래 확인서","대표자 신용점수","4대보험 명부","월별 고용보험 가입자 명부","그 외 사업전환 필수 서류","최근 1년 수출실적 증명서","사업자 대출 금융거래 확인서","대표자 신분증","임대차 계약서","회사 소개서 또는 사업계획서","2026년 상반기 부가세 증명원","대표자 개인 대출 금융거래 확인서","직전연도 상시근로자 수 파악","기업 인증 자료 (벤처·이노비즈·연구전담 부서 등)","특허 및 상표권 관련 자료"];
@@ -58,11 +59,27 @@ function testDocIntake() { runDocIntake_(true); }   // 판독·업체 찾기만 
 function props_() {
   var p = PropertiesService.getScriptProperties();
   var o = {};
-  ["ANTHROPIC_API_KEY", "DOC_INTAKE_SECRET", "INBOX_FOLDER_ID", "REVIEW_FOLDER_ID"].forEach(function (k) {
+  ["ANTHROPIC_API_KEY", "DOC_INTAKE_SECRET"].forEach(function (k) {
     o[k] = p.getProperty(k);
     if (!o[k]) throw new Error("스크립트 속성 " + k + " 가 없습니다 (⚙ 프로젝트 설정 → 스크립트 속성).");
   });
+  // 폴더는 처음 실행할 때 내 드라이브 맨 위에 만든다: 「받은 서류」 + 그 안의 「확인 필요」
+  o.INBOX_FOLDER_ID = folderId_(p, "INBOX_FOLDER_ID", function () { return DriveApp.createFolder(INBOX_NAME); });
+  o.REVIEW_FOLDER_ID = folderId_(p, "REVIEW_FOLDER_ID", function () { return DriveApp.getFolderById(o.INBOX_FOLDER_ID).createFolder(REVIEW_NAME); });
   return o;
+}
+// 속성에 있는 폴더가 살아 있으면 그대로, 없거나 휴지통이면 새로 만들어 속성에 적는다
+function folderId_(p, key, make) {
+  var id = p.getProperty(key);
+  if (id) { try { if (!DriveApp.getFolderById(id).isTrashed()) return id; } catch (e) {} }
+  id = make().getId();
+  p.setProperty(key, id);
+  return id;
+}
+function showFolders() {            // 폴더 주소 확인용
+  var P = props_();
+  Logger.log("받은 서류: " + DriveApp.getFolderById(P.INBOX_FOLDER_ID).getUrl());
+  Logger.log("확인 필요: " + DriveApp.getFolderById(P.REVIEW_FOLDER_ID).getUrl());
 }
 
 // ── 본체 ─────────────────────────────────────────────────────────────────

@@ -60,14 +60,6 @@ function decide(result, matches, docList) {
 }
 // ⛳ 서류접수-판정 끝
 
-function safeEqual(a: string, b: string) {
-  const x = String(a == null ? "" : a), y = String(b == null ? "" : b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
-  return diff === 0;
-}
-
 const SB_URL = Deno.env.get("SUPABASE_URL") || "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
