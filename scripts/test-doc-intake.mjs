@@ -19,7 +19,7 @@ Object.keys(short).forEach(k => ok(A.includes(k), "DOC_SHORT 에 목록 밖 이�
 
 const blockRaw = api.split("// ⛳ 서류접수-판정 시작")[1].split("// ⛳ 서류접수-판정 끝")[0];
 const block = blockRaw.slice(blockRaw.indexOf(String.fromCharCode(10)) + 1);
-const { patchReceived, decide, digits } = new Function(block + "; return { patchReceived, decide, digits };")();
+const { patchReceived, decide, digits, normName } = new Function(block + "; return { patchReceived, decide, digits, normName };")();
 const dap = app.slice(app.indexOf("function docActionPatch("), app.indexOf("// 로그인 사용자 → team_notes.team 키"));
 const docActionPatch = new Function("kstDate", dap + "; return docActionPatch;")(() => "2026-11-28");
 
@@ -42,6 +42,18 @@ ok(decide(R({ business_number: "" }), [co], A).action === "review", "번호 없�
 ok(decide(R(), [], A).action === "review", "미등록 → review");
 ok(decide(R(), [co, co], A).action === "review", "중복 기업 → review");
 ok(digits("123-45-67890") === "1234567890", "digits");
+
+// ④ 사업자번호가 없을 때 상호로 찾기(11/30) — 딱 1곳일 때만
+const N = (o) => R(Object.assign({ business_number: "", company_name: "(주)에스엠이솔루션", doc: "최근 3년치 재무제표 (23년~25년)" }, o));
+const sme = { id: "9", name: "주식회사 에스엠이솔루션", received_docs: "" };
+ok(normName("(주)에스엠이 솔루션") === normName("주식회사 에스엠이솔루션"), "normName (주)·주식회사·띄어쓰기");
+ok(normName("짬뽕관목포상동점 (상호 : 짬뽕관)") === normName("짬뽕관목포상동점"), "normName 괄호 상호 빼기");
+ok(decide(N(), [], A, [sme]).action === "apply", "번호 없음 + 상호 1곳 → apply");
+ok(decide(N(), [], A, [sme]).reason.indexOf("상호 일치") === 0, "상호 일치 사유");
+ok(decide(N(), [], A, [sme, sme]).action === "review", "번호 없음 + 상호 2곳 → review");
+ok(decide(N(), [], A, []).action === "review", "번호 없음 + 상호 없음 → review");
+ok(decide(N({ confidence: "low" }), [], A, [sme]).action === "file", "상호 일치 + 확신도 낮음 → file");
+ok(decide(R({ business_number: "1234567890" }), [], A, [sme]).action === "review", "번호가 있으면 상호로 넘어가지 않음");
 const noComment = block.split(String.fromCharCode(10)).map(x => x.split("//")[0]).join(" ");
 ok(!noComment.includes("fetch(") && !noComment.includes("process."), "판정 블록에 fetch·process 참조");
 console.log(`test-doc-intake ${pass}/${pass + fail}`);

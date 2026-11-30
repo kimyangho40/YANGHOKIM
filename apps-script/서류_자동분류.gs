@@ -104,7 +104,7 @@ function runDocIntake_(dryRun) {
         else {
           var r = readWithAi_(f, mime, P.ANTHROPIC_API_KEY);
           row.doc = r.doc || ""; row.bizno = r.business_number || "";
-          var c = askCrm_(r, P.DOC_INTAKE_SECRET);
+          var c = askCrm_(r, P.DOC_INTAKE_SECRET, dryRun);
           row.action = c.action + (c.applied ? "+수령완료" : ""); row.reason = c.reason || "";
           row.company = c.company ? c.company.name : (r.company_name || "");
           if (c.company && c.company.drive_folder_id) {
@@ -154,11 +154,11 @@ function readWithAi_(file, mime, apiKey) {
 }
 
 // ── CRM 에 물어보기 (판독 결과만 보낸다 — 파일은 안 보낸다) ─────────────────
-function askCrm_(r, secret) {
+function askCrm_(r, secret, dryRun) {
   var res = UrlFetchApp.fetch(CRM_ENDPOINT, {
     method: "post", contentType: "application/json", muteHttpExceptions: true,
     headers: { "x-sync-secret": secret },
-    payload: JSON.stringify({ result: { doc: r.doc, business_number: r.business_number, confidence: r.confidence } })
+    payload: JSON.stringify({ result: { doc: r.doc, business_number: r.business_number, confidence: r.confidence, company_name: r.company_name || "" }, dry: !!dryRun })
   });
   if (res.getResponseCode() !== 200) throw new Error("CRM 응답 " + res.getResponseCode() + ": " + res.getContentText().slice(0, 150));
   return JSON.parse(res.getContentText());

@@ -44,19 +44,34 @@ function patchReceived(co, doc) {
   return { requested_docs: reqList.join(", "), received_docs: recList.join(", "), doc_request_dates: dates, doc_alert_state: state };
 }
 
-// 판독 결과 + 사업자번호로 찾은 기업 목록 → 무엇을 할지
+// 상호 비교용: (주)·주식회사·띄어쓰기·괄호 안 "상호 :" 를 빼고 비교한다. CRM 452곳은 이렇게 해도 겹치는 이름이 없다(11/30 실측).
+function normName(s) {
+  var x = String(s == null ? "" : s);
+  x = x.replace(/\(\s*상호\s*:?[^)]*\)/g, "");
+  x = x.replace(/주식회사|\(주\)|㈜|\(유\)|유한회사|농업회사법인|영농조합법인|\(합\)|합자회사/g, "");
+  return x.replace(/[\s()\[\]_,.·&'"\-]/g, "").toLowerCase();
+}
+
+// 판독 결과 + 사업자번호로 찾은 기업 목록 (+ 번호가 없을 때 상호로 찾은 기업 목록) → 무엇을 할지
 //   action: "apply"(수령완료 반영 가능) | "file"(업체는 알지만 반영은 안 함) | "review"(사람 확인)
-function decide(result, matches, docList) {
+function decide(result, matches, docList, nameMatches) {
   var doc = result && result.doc;
   var bn = digits(result && result.business_number);
-  if (bn.length !== 10) return { action: "review", reason: "사업자번호를 읽지 못함" };
-  if (!matches || matches.length === 0) return { action: "review", reason: "CRM 에 없는 사업자번호" };
-  if (matches.length > 1) return { action: "review", reason: "같은 사업자번호 기업이 " + matches.length + "곳" };
-  var co = matches[0];
+  var co, via;
+  if (bn.length === 10) {
+    if (!matches || matches.length === 0) return { action: "review", reason: "CRM 에 없는 사업자번호" };
+    if (matches.length > 1) return { action: "review", reason: "같은 사업자번호 기업이 " + matches.length + "곳" };
+    co = matches[0]; via = "사업자번호 일치";
+  } else {
+    // 재무제표·회사소개서처럼 번호가 없는 서류: 상호가 정확히 같은 기업이 딱 1곳일 때만
+    if (!nameMatches || nameMatches.length === 0) return { action: "review", reason: "사업자번호를 읽지 못함" };
+    if (nameMatches.length > 1) return { action: "review", reason: "사업자번호가 없고 같은 상호 기업이 " + nameMatches.length + "곳" };
+    co = nameMatches[0]; via = "상호 일치(사업자번호 없음)";
+  }
   if (docList.indexOf(doc) < 0) return { action: "file", reason: "서류현황 목록에 없는 서류", company: co };
   if (result.confidence !== "high") return { action: "file", reason: "판독 확신도 낮음", company: co };
   if (splitList(co.received_docs).indexOf(doc) >= 0) return { action: "file", reason: "이미 수령완료", company: co };
-  return { action: "apply", reason: "사업자번호 일치 · 확신도 높음", company: co };
+  return { action: "apply", reason: via + " · 확신도 높음", company: co };
 }
 // ⛳ 서류접수-판정 끝
 
@@ -92,6 +107,7 @@ Deno.serve(async (req) => {
     doc: typeof result.doc === "string" ? result.doc.slice(0, 80) : "",
     business_number: digits(result.business_number).slice(0, 10),
     confidence: result.confidence === "high" ? "high" : "low",
+    company_name: typeof result.company_name === "string" ? result.company_name.slice(0, 80) : "",
   };
   try {
     let matches: any[] = [];
@@ -102,9 +118,17 @@ Deno.serve(async (req) => {
         + "&deleted_at=is.null&business_number=like.*" + tail + "*&limit=50", { method: "GET" });
       matches = (rows || []).filter(function (c: any) { return digits(c.business_number) === clean.business_number; });
     }
-    const d: any = decide(clean, matches, DOC_LIST);
+    let nameMatches: any[] = [];
+    const key = normName(clean.company_name);
+    if (clean.business_number.length !== 10 && key.length >= 2) {
+      // 번호가 없을 때만: 살아있는 기업 전체(450곳 남짓)를 받아 상호를 정확히 비교
+      const all = await sb("companies?select=id,name,business_number,drive_folder_id,requested_docs,received_docs,doc_request_dates,doc_alert_state"
+        + "&deleted_at=is.null&limit=5000", { method: "GET" });
+      nameMatches = (all || []).filter(function (c: any) { return normName(c.name) === key; });
+    }
+    const d: any = decide(clean, matches, DOC_LIST, nameMatches);
     let applied = false;
-    if (d.action === "apply" && cfg.apply === "on") {
+    if (d.action === "apply" && cfg.apply === "on" && body.dry !== true) {   // 시험 실행(dry)은 CRM 을 건드리지 않는다
       const patch = patchReceived(d.company, clean.doc);
       // 그 사이 사람이 서류현황을 고쳤으면 덮어쓰지 않는다(읽은 값과 같을 때만 갱신)
       const guard = "&received_docs=" + (d.company.received_docs == null ? "is.null" : "eq." + encodeURIComponent(d.company.received_docs));
