@@ -139,7 +139,8 @@ function readWithAi_(file, mime, apiKey) {
   var res = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
     method: "post", contentType: "application/json", muteHttpExceptions: true,
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-    payload: JSON.stringify({ model: AI_MODEL, max_tokens: 400, messages: [{ role: "user", content: content }] })
+    payload: JSON.stringify({ model: AI_MODEL, max_tokens: 1024, thinking: { type: "disabled" }, messages: [{ role: "user", content: content }] })
+    // Haiku 5.5 는 기본으로 생각(thinking)을 켠다 → 생각에 글자 한도를 다 써서 JSON 이 잘림(11/30 시험 7장 중 4장). 분류에는 생각이 필요 없어 끈다.
   });
   if (res.getResponseCode() !== 200) throw new Error("AI 판독 실패 " + res.getResponseCode() + ": " + res.getContentText().slice(0, 150));
   var text = (JSON.parse(res.getContentText()).content || []).map(function (c) { return c.text || ""; }).join("");
@@ -179,5 +180,5 @@ function log_(inbox, row) {
     DriveApp.getFileById(ss.getId()).moveTo(inbox);
     ss.getSheets()[0].appendRow(["처리 시각", "원래 이름", "서류 종류", "사업자번호", "업체", "결과", "사유", "바뀐 이름", "옮긴 곳"]);
   }
-  ss.getSheets()[0].appendRow([row.when, row.orig, row.doc, row.bizno, row.company, row.action, row.reason, row.newName, row.where]);
+  ss.getSheets()[0].appendRow([row.when, row.orig, row.doc, row.bizno ? "'" + row.bizno : "", row.company, row.action, row.reason, row.newName, row.where]);
 }
