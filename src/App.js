@@ -8342,6 +8342,7 @@ function CRMApp({ profile, session }) {
   const [quickTaskSaved, setQuickTaskSaved] = useState(0);
   const [quickTaskTarget, setQuickTaskTarget] = useState("나"); // "나" | 팀원 이름 → 다른 사람이면 업무 요청 처리
   const [quickTaskUrgent, setQuickTaskUrgent] = useState(false);
+  const [showMeetingDocs, setShowMeetingDocs] = useState(false); // 📑 신규 미팅 서류 체크 → 업무노트
   // 임시보관 — 창을 닫거나 이동해도 내용이 남고, 다시 열면 "이어서 쓰기"가 뜬다(그 기기에만 보관).
   const quickMemoDraft = useDraft("빠른메모", "new", quickMemoText, { enabled: quickMemo, label: "빠른 메모" });
   const quickTaskDraft = useDraft("빠른업무", "new", quickTaskText, { enabled: showQuickTask, label: "빠른 업무" });
@@ -10372,6 +10373,16 @@ function CRMApp({ profile, session }) {
         );
       })()}
 
+      {/* 📑 신규 미팅 서류 체크 팝업 — 누른 서류가 그 날짜 내 업무노트에 체크 항목으로 들어간다 */}
+      {showMeetingDocs && (
+        <MeetingDocsModal me={profile?.name || ""} companies={companies}
+          onClose={function() { setShowMeetingDocs(false); }}
+          onSaved={function(name, got, total) {
+            setShowMeetingDocs(false);
+            fetchWorkNotesBadge(profile?.name || "");
+            showToast("📑 " + name + " 서류 " + got + "/" + total + " 업무노트에 저장됨");
+          }} />
+      )}
       {/* 📝 빠른 업무 등록 팝업 — 날짜별 업무노트 체크리스트에 바로 추가 · 연속 입력 */}
       {showQuickTask && (function() {
         var me = profile?.name || "";
@@ -10605,6 +10616,11 @@ function CRMApp({ profile, session }) {
           <button onClick={function() { setShowVoice(true); }}
             style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 6px", marginBottom: 6, background: "linear-gradient(135deg,#0B1020,#312E81)", border: "1px solid #4338CA", borderRadius: 6, color: "#fff", fontSize: 11.5, cursor: "pointer", fontWeight: 700 }}>
             🎙 음성 모드
+          </button>
+          {/* 📑 신규 미팅 서류 — 체크만 하면 내 업무노트에 서류 목록이 들어간다 */}
+          <button onClick={function() { setShowMeetingDocs(true); }} title="신규 미팅 기본 서류 체크 → 업무노트"
+            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 6px", marginBottom: 6, background: "#2E2C29", border: "1px solid #15803D", borderRadius: 6, color: "#BBF7D0", fontSize: 11.5, cursor: "pointer", fontWeight: 700 }}>
+            📑 신규 미팅 서류
           </button>
           {/* 📩📋 업무요청 · 요청현황 — 어느 화면에 있든 누를 수 있게 사이드바에 고정(2026-08-11).
               누르면 업무노트로 이동하면서 해당 모달이 바로 열린다(pendingWnAction 신호 → WorkNotesView 가 소비).
@@ -21391,6 +21407,176 @@ function noteAutoTitle(name, dateStr) {
   var d = dateStr || kstDate();
   var mm = parseInt(d.slice(5, 7), 10), dd = parseInt(d.slice(8, 10), 10);
   return mm + "월" + dd + "일 업무노트";
+}
+
+// ⛳ 미팅서류 시작 — 신규 미팅 기본 서류 체크 → 업무노트 줄 만들기(순수 함수, scripts/test-meeting-docs.mjs 가 떼어내 실행)
+//   연도는 고정하지 않고 "기준 연도-2 ~ 기준 연도" 3개로 만든다(2026년이면 2024·2025·2026).
+//   「최근 3년치」 칸은 따로 저장하지 않는다 — 그 3개 연도 칸을 한 번에 켜고 끄는 단추다.
+function meetingDocGroups(year) {
+  var y = parseInt(year, 10);
+  var yrs = [y - 2, y - 1, y];
+  return [
+    { key: "bizreg", label: "사업자 등록증" },
+    { key: "fin", label: "최근 3년치 재무제표", children: yrs.map(function(v) { return { key: "fin" + v, label: v + "년 재무제표" }; }) },
+    { key: "vat", label: "최근 3년치 부가세 증명원", children: yrs.map(function(v) { return { key: "vat" + v, label: v + "년 부가세 증명원" }; }) },
+    { key: "intro", label: "회사 소개서 또는 사업계획서" },
+    { key: "insur", label: "4대보험 명부" },
+    { key: "taxadj", label: "세무조정 계산서" },
+  ];
+}
+// 실제 서류 칸(연도별로 펼친 것) — 업무노트에 한 줄씩 들어가는 단위
+function meetingDocLeaves(year) {
+  var out = [];
+  meetingDocGroups(year).forEach(function(g) { (g.children || [g]).forEach(function(c) { out.push(c); }); });
+  return out;
+}
+// checked = { 칸key: true } · opts = { companyName, includeMissing, progress }
+// → { items: [{checked, text}], memo: "진행사항 줄" | "" , got, total }
+function meetingDocNoteItems(year, checked, opts) {
+  var o = opts || {};
+  var nm = String(o.companyName || "").trim();
+  var head = (nm ? "@" + nm + " " : "") + "서류: ";
+  var leaves = meetingDocLeaves(year);
+  var items = [], got = 0;
+  leaves.forEach(function(c) {
+    var on = !!(checked && checked[c.key]);
+    if (on) got++;
+    if (on || o.includeMissing) items.push({ checked: on, text: head + c.label + (on ? " 받음" : " 받기") });
+  });
+  var prog = String(o.progress || "").replace(/\s*\n\s*/g, " / ").trim();
+  var memo = prog ? ("🤝 " + (nm ? "@" + nm + " " : "") + "미팅 진행사항: " + prog) : "";
+  return { items: items, memo: memo, got: got, total: leaves.length };
+}
+// ⛳ 미팅서류 끝
+
+// 📑 신규 미팅 서류 체크 팝업 — 누른 서류를 그 날짜 내 업무노트에 체크 항목으로 넣는다.
+//   받은 서류 = 완료 체크, 안 받은 서류 = 할 일(나중에 받으면 업무노트에서 체크 → 기존 체크 완료 기록 경로를 그대로 탄다).
+//   저장은 빠른 업무와 같은 wn_append_todo — 같은 날 노트가 있으면 합치고 없으면 만든다(직접 insert 금지: 같은 날 노트 두 장).
+function MeetingDocsModal({ me, companies, onClose, onSaved }) {
+  const [date, setDate] = useState(kstDate());
+  const [company, setCompany] = useState(null);
+  const [query, setQuery] = useState("");
+  const [checked, setChecked] = useState({});
+  const [includeMissing, setIncludeMissing] = useState(true);
+  const [progress, setProgress] = useState("");
+  const [saving, setSaving] = useState(false);
+  var year = parseInt(String(date || kstDate()).slice(0, 4), 10);
+  var groups = meetingDocGroups(year);
+  var built = meetingDocNoteItems(year, checked, { companyName: company ? company.name : "", includeMissing: includeMissing, progress: progress });
+  var q = query.trim().toLowerCase();
+  var matches = q ? (companies || []).filter(function(c) {
+    return (c.name && c.name.toLowerCase().indexOf(q) >= 0) || (c.representative && String(c.representative).toLowerCase().indexOf(q) >= 0);
+  }).slice(0, 8) : [];
+  var dirty = built.got > 0 || progress.trim() !== "";
+  var close = function() { if (confirmDiscard(dirty)) onClose(); };
+  var toggle = function(keys, on) {
+    setChecked(function(prev) { var n = Object.assign({}, prev); keys.forEach(function(k) { n[k] = on; }); return n; });
+  };
+  var canSave = !!company && !saving && (built.items.length > 0 || built.memo);
+  var save = async function() {
+    if (!canSave || !me) return;
+    var lines = built.items.map(function(i) { return buildItemLine(i); });
+    if (built.memo) lines.push(built.memo);
+    setSaving(true);
+    var r = await supabase.rpc("wn_append_todo", {
+      p_assignee: me, p_note_date: date, p_line: lines.join("\n"),
+      p_company_id: null, p_title: noteAutoTitle(me, date),
+    });
+    setSaving(false);
+    if (r.error) { alert("저장 실패: " + r.error.message); return; }
+    // 🔗 @기업 태그 줄을 그 기업 타임라인에 남긴다(빠른 업무와 같은 방식, 줄마다 따로)
+    lines.forEach(function(ln) { appendNoteLinksForLine(r.data || null, ln, me, date, companies); });
+    onSaved(company.name, built.got, built.total);
+  };
+  var box = { display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", border: "1px solid #E8E5E0", borderRadius: 8, fontSize: 13, cursor: "pointer", background: "#fff" };
+  var row = function(c, sub) {
+    var on = !!checked[c.key];
+    return (
+      <label key={c.key} style={Object.assign({}, box, sub ? { marginLeft: 22, padding: "5px 10px", fontSize: 12.5 } : {}, on ? { background: "#F0FDF4", borderColor: "#86EFAC" } : {})}>
+        <input type="checkbox" checked={on} onChange={function(e) { toggle([c.key], e.target.checked); }} />
+        <span style={{ fontWeight: on ? 700 : 500, color: on ? "#15803D" : "#333" }}>{c.label}</span>
+      </label>
+    );
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 9998, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "#fff", borderRadius: 14, padding: "22px", width: 460, maxWidth: "92vw", maxHeight: "92vh", overflowY: "auto", boxSizing: "border-box", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <div style={{ fontSize: 15, fontWeight: 800 }}>📑 신규 미팅 서류 <span style={{ fontSize: 11, fontWeight: 500, color: "#888" }}>· 누르면 내 업무노트에 들어감</span></div>
+          <button onClick={close} style={{ background: "none", border: "none", cursor: "pointer" }}><Icon name="x" size={18} color="#888" /></button>
+        </div>
+        {/* 업체 선택 — @업체 태그로 들어가 그 기업 타임라인에도 남는다 */}
+        {company ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 12px", background: "#F0FDF4", border: "1px solid #86EFAC", borderRadius: 8, marginBottom: 10 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#15803D" }}>🏢 {company.name}</span>
+            <button onClick={function() { setCompany(null); setQuery(""); }} style={{ background: "none", border: "none", color: "#15803D", fontSize: 12, cursor: "pointer", fontWeight: 600 }}>변경</button>
+          </div>
+        ) : (
+          <div style={{ position: "relative", marginBottom: 10 }}>
+            <input value={query} onChange={function(e) { setQuery(e.target.value); }} autoFocus placeholder="🔍 미팅한 업체명·대표자 검색"
+              style={{ width: "100%", padding: "11px 12px", border: "1px solid #E8E5E0", borderRadius: 8, fontSize: 13, boxSizing: "border-box", outline: "none" }} />
+            {q && (
+              <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 4, background: "#fff", border: "1px solid #E8E5E0", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.1)", zIndex: 10, maxHeight: 220, overflowY: "auto" }}>
+                {matches.length === 0 ? (
+                  <div style={{ padding: "12px", fontSize: 12, color: "#AAA", textAlign: "center" }}>'{query}' 검색 결과 없음 · 기업 목록에 먼저 등록하세요</div>
+                ) : matches.map(function(c) {
+                  return (
+                    <div key={c.id} onClick={function() { setCompany({ id: c.id, name: c.name }); setQuery(""); }}
+                      style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid #F5F5F4", display: "flex", justifyContent: "space-between" }}
+                      onMouseEnter={function(e) { e.currentTarget.style.background = "#F0FDF4"; }}
+                      onMouseLeave={function(e) { e.currentTarget.style.background = "#fff"; }}>
+                      <span style={{ fontWeight: 600 }}>{c.name}</span>
+                      <span style={{ fontSize: 11, color: "#888" }}>{c.assignee || ""}{c.representative ? " · " + c.representative : ""}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, fontSize: 12, color: "#888" }}>
+          미팅 날짜
+          <input type="date" value={date} onChange={function(e) { if (e.target.value) setDate(e.target.value); }}
+            style={{ padding: "6px 10px", border: "1px solid #E8E5E0", borderRadius: 6, fontSize: 12, outline: "none" }} />
+          <span style={{ marginLeft: "auto", fontWeight: 700, color: built.got ? "#15803D" : "#AAA" }}>받은 서류 {built.got}/{built.total}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 5, marginBottom: 10 }}>
+          {groups.map(function(g) {
+            if (!g.children) return row(g, false);
+            var keys = g.children.map(function(c) { return c.key; });
+            var n = keys.filter(function(k) { return checked[k]; }).length;
+            return (
+              <div key={g.key} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={Object.assign({}, box, n === keys.length ? { background: "#F0FDF4", borderColor: "#86EFAC" } : {})}>
+                  <input type="checkbox" checked={n === keys.length}
+                    ref={function(el) { if (el) el.indeterminate = n > 0 && n < keys.length; }}
+                    onChange={function(e) { toggle(keys, e.target.checked); }} />
+                  <span style={{ fontWeight: 700, color: n === keys.length ? "#15803D" : "#333" }}>{g.label}</span>
+                  <span style={{ marginLeft: "auto", fontSize: 11, color: "#888" }}>{n}/{keys.length}</span>
+                </label>
+                {g.children.map(function(c) { return row(c, true); })}
+              </div>
+            );
+          })}
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer", marginBottom: 10, color: "#555" }}>
+          <input type="checkbox" checked={includeMissing} onChange={function(e) { setIncludeMissing(e.target.checked); }} />
+          안 받은 서류도 할 일로 넣기 <span style={{ color: "#AAA" }}>(나중에 받으면 업무노트에서 체크)</span>
+        </label>
+        <label style={{ fontSize: 11, color: "#888", display: "block", marginBottom: 4 }}>진행사항</label>
+        <textarea value={progress} onChange={function(e) { setProgress(e.target.value); }} rows={3}
+          placeholder="미팅에서 나온 이야기·다음 단계 (예: 기보 1억 검토, 다음 주 재무제표 추가 전달)"
+          style={{ width: "100%", padding: "10px 12px", border: "1px solid #E8E5E0", borderRadius: 8, fontSize: 13, lineHeight: 1.6, boxSizing: "border-box", outline: "none", resize: "vertical", fontFamily: "inherit" }} />
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <button onClick={save} disabled={!canSave}
+            style={{ flex: 1, padding: "11px", background: canSave ? "#15803D" : "#E8E5E0", color: canSave ? "#fff" : "#AAA", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: canSave ? "pointer" : "not-allowed" }}>
+            {saving ? "저장 중…" : !company ? "업체를 먼저 고르세요" : "업무노트에 저장 (" + built.items.length + "줄" + (built.memo ? " + 진행사항" : "") + ")"}
+          </button>
+          <button onClick={close} style={{ padding: "11px 16px", background: "#fff", color: "#888", border: "1px solid #E8E5E0", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>닫기</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 // 팀 업무 자동 제목 — "8월3일 업무" (team_notes.work_date 기준)
 //   개인 업무노트의 noteAutoTitle("…업무노트")과 일부러 다른 문구다. 팀 업무 카드는 목록에 섞여 보이므로

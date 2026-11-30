@@ -566,6 +566,24 @@ KCB·NICE 점수를 고치면 그날 날짜를 `company_info` 의 **「신용 �
 
 검증(시연서버 3050, 운영DB): 팝업 1200×650 중앙 · 최대화 1368×855(95%) · 바깥클릭 유지 · ESC 닫힘 · 변경 후 ESC→확인창→취소 시 유지 · 근무 1건 저장→확인 체크→삭제(테스트 행 지움)·김양호 캘린더에 안 보임 · `CI=true` 빌드 통과.
 
+## 📑 신규 미팅 서류 체크 · 📥 받은 서류 자동분류 (2026-11-30, **새 테이블 0개 · 기존 테이블 변경 0건 · 함수 1개**)
+
+**① 📑 신규 미팅 서류** — 사이드바 버튼 → `MeetingDocsModal` → 받은 서류 = 완료 줄 / 안 받은 서류 = 할 일 줄 + 진행사항 한 줄을
+**그 날짜 내 업무노트에** 넣는다. 저장은 빠른 업무와 같은 `wn_append_todo`(직접 insert 금지 — 같은 날 노트 두 장).
+- 줄 만들기는 `⛳ 미팅서류` 마커 사이 순수 함수 · 테스트 `scripts/test-meeting-docs.mjs`. 연도는 미팅 날짜 기준 (연-2 ~ 연).
+- 「최근 3년치」 칸은 저장되지 않는 묶음 단추다. 줄은 연도별로만 들어간다.
+- ⚠️ 이 줄들은 **서류현황(`requested_docs`/`received_docs`)을 바꾸지 않는다.** 업무노트 기록일 뿐이다.
+
+**② 📥 받은 서류 자동분류** — 공용 구글 계정 「받은 서류」 폴더 → `apps-script/서류_자동분류.gs`(10분마다, AI 판독 = 종류·사업자번호·연도)
+→ Edge Function `supabase/functions/doc-intake`(사업자번호로 업체 찾기) → 업체 드라이브 폴더로 이동·이름 변경 / 못 찾으면 「확인 필요」.
+- **Vercel(api/)이 아니다** — 형님 소유라 환경변수를 못 넣는다(geocode 와 같은 이유). 공유키·스위치는 Vault
+  (`doc_intake_secret` · `doc_intake_apply`) → `public.doc_intake_config()` service_role 전용. SQL `서류자동분류_금고설정.sql`.
+- 수령완료 자동 반영은 **`doc_intake_apply='on'` 일 때만**, 그리고 사업자번호 정확일치 1곳 + 확신도 high + DOC_LIST 안일 때만.
+  `received_docs` 가 읽은 값과 같을 때만 갱신한다(그 사이 사람이 고쳤으면 안 덮는다).
+- `patchReceived` 는 App.js `docActionPatch(…,"received")` 와 한 쌍 — `scripts/test-doc-intake.mjs` 가 대조한다. **DOC_LIST 를 바꾸면 gs·함수도 같이.**
+- 배포: `npx supabase functions deploy doc-intake --project-ref ujdrjvnihxjvbkezjvwc --use-api --no-verify-jwt`
+- 실측(2026-11-30): 살아있는 업체 452 · 드라이브 폴더 연결 105 · 사업자번호 10자리 444 → 폴더 없는 업체 서류는 「확인 필요」로 간다.
+
 ## 1. 수정 전 — 공용 로직 영향 범위 먼저 확인
 - 바꾸려는 함수/변수/상태(state)를 **어디서 쓰는지 grep으로 전부 찾고**, 이 변경이
   요청한 기능 외 다른 기능에도 영향을 주는지 먼저 판단한다.
