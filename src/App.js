@@ -1251,6 +1251,24 @@ function getRegionColor(region) {
   return { bg: "#D1FAE5", text: "#065F46", border: "#A7F3D0" }; // 지방
 }
 
+// ⛳ 지역구분 시작
+// 기관별현황(중진공) 지역 칩: "서울·지방" / "경기·인천" 두 묶음. 지역본부 신청일이 이 둘로 갈린다(2026-12-04 요청).
+// "고양시"·"수원시"처럼 앞에 경기가 안 붙은 값도 있어(실측) 시 이름으로도 본다.
+// 빈 값 = "none" — 두 칩 어디에도 안 들어가고 「전체」에서만 보인다.
+var GYEONGGI_CITY_NAMES = ["수원","성남","고양","용인","부천","안산","안양","남양주","화성","평택","의정부","시흥","파주","김포","광명",
+  "군포","하남","오산","이천","안성","의왕","양주","구리","포천","여주","동두천","과천","가평","양평","연천"];
+var INCHEON_GU_NAMES = ["미추홀","연수","남동","부평","계양","강화","옹진","영종","송도","검단"];
+function regionZoneOf(region) {
+  var r = String(region == null ? "" : region).replace(/\s/g, "");
+  if (!r) return "none";
+  if (/^(경기|인천)/.test(r)) return "gi";
+  // ⚠️ "광주"는 경기 광주시와 광주광역시가 같은 글자라 넣지 않았다(실측 값은 전부 광역시 쪽).
+  if (GYEONGGI_CITY_NAMES.some(function(n) { return r.indexOf(n) === 0; })) return "gi";
+  if (INCHEON_GU_NAMES.some(function(n) { return r.indexOf(n) === 0; })) return "gi";
+  return "sl";
+}
+// ⛳ 지역구분 끝
+
 const AGENCY_GROUPS = [
   { id: "소상공인시장진흥공단", label: "소상공인시장진흥공단", color: "#4338CA" },
   { id: "신용보증기금", label: "신용보증기금", color: "#0F6E56" },
@@ -29491,6 +29509,7 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
   const [editData, setEditData] = useState({});
   const [showTrash, setShowTrash] = useState(false);
   const [filterAssignee, setFilterAssignee] = useState([]); // 다중선택, 빈 배열 = 전체
+  const [regionZone, setRegionZone] = useState("all"); // 중진공 지역 칩: all / sl(서울·지방) / gi(경기·인천)
   const [showAddCase, setShowAddCase] = useState(false);
   const [newCase, setNewCase] = useState({});
   const [companySuggestions, setCompanySuggestions] = useState([]);
@@ -29890,6 +29909,10 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
     return false;
   }
 
+  // 중진공 탭에서만 지역 칩이 먹는다. 다른 기관 탭으로 가면 칩이 안 보이니 필터도 안 건다(안 보이는 필터로 줄이 사라지면 안 된다).
+  var regionZoneOn = activeGroup === "중소벤처기업진흥공단" && regionZone !== "all";
+  function zoneOk(c) { return !regionZoneOn || regionZoneOf(c.region) === regionZone; }
+
   var filtered = useMemo(function() {
     var q = (searchQ || "").trim().toLowerCase();
     var qDigits = (searchQ || "").replace(/[^0-9]/g, "");
@@ -29902,6 +29925,7 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
         && Number(c.year) === activeYear
         && !c.deleted_at
         && (filterAssignee.length === 0 || filterAssignee.some(function(n) { return (c.assignee || "").split(",").map(function(x) { return x.trim(); }).includes(n); }))
+        && zoneOk(c)
         && matchStatus
         && matchSearch;
     });
@@ -29930,7 +29954,7 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
       if (bOrder != null) return 1;
       return (a.created_at || "").localeCompare(b.created_at || "");
     });
-  }, [cases, activeGroup, activeMonth, filterAssignee, activeYear, statusFilter, searchQ]);
+  }, [cases, activeGroup, activeMonth, filterAssignee, activeYear, statusFilter, searchQ, regionZone]);
 
   // 📄 선택된 행 = 지금 화면에 보이는 것만. 선택 후 검색·담당자 필터가 바뀌어 사라진 건은
   //    자동으로 빠진다 → 액션바에 보이는 숫자가 곧 실행 대상 수다.
@@ -30053,7 +30077,8 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
     var baseList = cases.filter(function(c) {
       var matchMonth = activeMonth === "all" ? true : Number(c.month) === Number(activeMonth);
       return c.agency_group === activeGroup && matchMonth && Number(c.year) === activeYear && !c.deleted_at
-        && (filterAssignee.length === 0 || filterAssignee.some(function(n) { return (c.assignee || "").split(",").map(function(x) { return x.trim(); }).includes(n); }));
+        && (filterAssignee.length === 0 || filterAssignee.some(function(n) { return (c.assignee || "").split(",").map(function(x) { return x.trim(); }).includes(n); }))
+        && zoneOk(c);
     });
     // 그룹별 건수를 한 번에 센다. 그룹 목록(STATUS_VIEW_GROUPS)이 늘어도 여기 고칠 필요 없다.
     var byGroup = {};
@@ -30063,7 +30088,7 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
       byGroup[k] = (byGroup[k] || 0) + 1;
     });
     return Object.assign({ total: baseList.length }, byGroup);
-  }, [cases, activeGroup, activeMonth, filterAssignee, activeYear]);
+  }, [cases, activeGroup, activeMonth, filterAssignee, activeYear, regionZone]);
 
   var activeGroupObj = AGENCY_GROUPS.find(function(g) { return g.id === activeGroup; });
   var groupColor = activeGroupObj ? activeGroupObj.color : "#4338CA";
@@ -30781,7 +30806,7 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
         {AGENCY_GROUPS.map(function(g) {
           var isActive = activeGroup === g.id;
           return (
-            <div key={g.id} onClick={function() { setActiveGroup(g.id); setEditingId(null); setFilterAssignee([]); setSelectedIds([]); selAnchorRef.current = -1; }}
+            <div key={g.id} onClick={function() { setActiveGroup(g.id); setEditingId(null); setFilterAssignee([]); setRegionZone("all"); setSelectedIds([]); selAnchorRef.current = -1; }}
               style={{ padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: isActive ? 700 : 400,
                 background: isActive ? g.color : "#fff", color: isActive ? "#fff" : "#555",
                 border: isActive ? "none" : "1px solid #E8E5E0", transition: "all 0.15s" }}>
@@ -30914,6 +30939,34 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
           )}
         </div>
       )}
+
+      {/* 지역 칩 — 중진공만(지역본부 신청일이 서울·지방 / 경기·인천으로 갈린다) */}
+      {activeGroup === "중소벤처기업진흥공단" && (function() {
+        var counts = { all: 0, sl: 0, gi: 0, none: 0 };
+        cases.forEach(function(c) {
+          var matchMonth = activeMonth === "all" ? true : Number(c.month) === Number(activeMonth);
+          if (c.agency_group !== activeGroup || !matchMonth || Number(c.year) !== activeYear || c.deleted_at) return;
+          counts.all++; counts[regionZoneOf(c.region)]++;
+        });
+        var chips = [{ k: "all", label: "전체 지역", n: counts.all }, { k: "sl", label: "서울·지방", n: counts.sl }, { k: "gi", label: "경기·인천", n: counts.gi }];
+        return (
+          <div style={{ display: "flex", gap: 5, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 12, color: "#888", marginRight: 2 }}>지역</span>
+            {chips.map(function(ch) {
+              var active = regionZone === ch.k;
+              return (
+                <div key={ch.k} onClick={function() { setRegionZone(ch.k); setSelectedIds([]); selAnchorRef.current = -1; }}
+                  style={{ padding: "5px 13px", borderRadius: 99, cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400,
+                    background: active ? "#1A1917" : "#fff", color: active ? "#fff" : "#666",
+                    border: active ? "none" : "1px solid #E8E5E0" }}>
+                  {ch.label} {ch.n}
+                </div>
+              );
+            })}
+            {counts.none > 0 && <span style={{ fontSize: 11, color: "#888" }}>지역 빈칸 {counts.none}건은 「전체 지역」에서만 보입니다</span>}
+          </div>
+        );
+      })()}
 
       {/* 담당자 필터 (다중 선택 - 여러 명 중 한 명이라도 담당이면 표시) */}
       {assigneesInGroup.length > 0 && (
