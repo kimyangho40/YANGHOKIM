@@ -8699,7 +8699,7 @@ function CRMApp({ profile, session }) {
       // (같은 업체가 여러 건이면 나중 것이 이긴다. 정렬이 created_at 오름차순이라 "최신 지역"이 남는다.)
       fetchAllRows("agency_cases", "business_name, region",
         { build: function(q) { return q.not("region", "is", null); }, label: "지역 자동동기화" }),
-      supabase.from("pipeline_cards").select("*").is("deleted_at", null),  // 🗑 휴지통 카드는 상태에 담지 않는다(보드·정체알림·대시보드 전부 이 상태를 본다)
+      fetchAllRows("pipeline_cards", "*", { build: function(q) { return q.is("deleted_at", null); }, label: "파이프라인 카드" }),  // 🗑 (1,000장 넘음 → fetchAllRows) 휴지통 카드는 상태에 담지 않는다(보드·정체알림·대시보드 전부 이 상태를 본다)
       supabase.from("status_stage_map").select("*"),
       supabase.from("stage_stagnation_config").select("*"),
     ]);
@@ -12273,7 +12273,7 @@ function Dashboard({ companies, profiles, stagnant, onSelectCompany, setView, se
       { build: function(q) { return q.is("deleted_at", null); }, label: "대시보드 기관현황" }).then(function(r) {
       if (!r.error) setAgencyCases(r.data || []);
     });
-    supabase.from("pipeline_cards").select("stage,closed_at").is("deleted_at", null).then(function(r) {
+    fetchAllRows("pipeline_cards", "stage,closed_at", { build: function(q) { return q.is("deleted_at", null); }, label: "대시보드 파이프라인" }).then(function(r) {
       if (!r.error) setPipeCards(r.data || []);
     });
     supabase.from("kpi_goals").select("*").eq("year", thisYear).eq("month", thisMonth).then(function(r) {
@@ -13189,7 +13189,7 @@ function MappingModal({ onClose, setPipelineCards, setStagnConfig, canEdit }) {
     setBusy(true);
     try {
       var n = await resyncAutoCards();
-      var fresh = await supabase.from("pipeline_cards").select("*").is("deleted_at", null);
+      var fresh = await fetchAllRows("pipeline_cards", "*", { build: function(q) { return q.is("deleted_at", null); }, label: "파이프라인 카드" });
       if (fresh.data && setPipelineCards) setPipelineCards(fresh.data);
       alert("자동카드 " + n + "개 재동기화 완료");
     } catch (e) { alert("재동기화 실패: " + (e && e.message)); }
@@ -13545,7 +13545,7 @@ function PipelineView({ cardRows, hiddenByList, onClearListFilters, filterAssign
   // 파이프라인 탭 진입 시 카드 최신화 (기관현황 자동동기화 결과 반영)
   useEffect(function() {
     var alive = true;
-    supabase.from("pipeline_cards").select("*").is("deleted_at", null).then(function(r) {
+    fetchAllRows("pipeline_cards", "*", { build: function(q) { return q.is("deleted_at", null); }, label: "파이프라인 카드" }).then(function(r) {
       if (alive && r.data && setPipelineCards) setPipelineCards(r.data);
     });
     return function() { alive = false; };
@@ -14166,7 +14166,7 @@ function PipelineView({ cardRows, hiddenByList, onClearListFilters, filterAssign
       // 🗓 미래 월 행은 최신으로 치지 않는다(syncPipelineFromCase 와 같은 규칙 — isFutureCase 주석 참고).
       (lc.data || []).forEach(function(s) { if (isFutureCase(s)) return; if (isNewerCase(s, latest)) latest = s; });
       if (latest) await syncPipelineFromCase({ company_id: card.company_id, business_name: card.business_name, agency_group: card.agency_group, status: latest.status, year: latest.year, month: latest.month });
-      var fresh = await supabase.from("pipeline_cards").select("*").is("deleted_at", null);
+      var fresh = await fetchAllRows("pipeline_cards", "*", { build: function(q) { return q.is("deleted_at", null); }, label: "파이프라인 카드" });
       if (fresh.data && setPipelineCards) setPipelineCards(fresh.data);
     }
   };
@@ -32764,7 +32764,7 @@ function DBLeadsView({ canExport }) {
   const [dupCandidates, setDupCandidates] = useState([]);
   const [showDupModal, setShowDupModal] = useState(false);
   useEffect(function() {
-    supabase.from("companies").select("name, phone, representative").then(function(r) {
+    fetchAllRows("companies", "name, phone, representative", { label: "DB리스트 중복확인" }).then(function(r) {
       if (!r.error && r.data) setCompaniesForDup(r.data);
     });
   }, []);
@@ -32792,7 +32792,7 @@ function DBLeadsView({ canExport }) {
 
   var fetchLeads = async function() {
     setLeadsLoading(true);
-    var result = await supabase.from("db_leads").select("*").order("created_at", { ascending: true });
+    var result = await fetchAllRows("db_leads", "*", { label: "DB리스트" }); // created_at 오름차순 + id (1,000건 넘어도 안 잘림)
     if (!result.error) setLeads(result.data || []);
     setLeadsLoading(false);
   };
@@ -34829,8 +34829,8 @@ function TeamActivityWidget({ profiles }) {
     var [notesRes, agencyRes, logsRes, approvalRes] = await Promise.all([
       // 🔒 개인노트 비공개(RLS) — 노트 행을 직접 받지 않고 담당자별 건수/마지막활동만 받는다.
       supabase.rpc("wn_activity_counts", { p_since: sinceStr }),
-      supabase.from("agency_cases").select("assignee,status,updated_at").is("deleted_at", null).gte("updated_at", sinceStr),
-      supabase.from("activity_logs").select("assignee,logged_by,created_at").is("deleted_at", null).gte("created_at", sinceStr),
+      fetchAllRows("agency_cases", "assignee,status,updated_at", { build: function(q) { return q.is("deleted_at", null).gte("updated_at", sinceStr); }, label: "팀활동 기관진행" }),
+      fetchAllRows("activity_logs", "assignee,logged_by,created_at", { build: function(q) { return q.is("deleted_at", null).gte("created_at", sinceStr); }, label: "팀활동 활동로그" }),
       supabase.from("approval_cases").select("created_by,created_at,result").is("deleted_at", null).gte("created_at", sinceStr),
     ]);
 
