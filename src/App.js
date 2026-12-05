@@ -878,7 +878,7 @@ function bizScaleCap(industry) {
 }
 
 // ── 규모/기관 배지 수동 보정 ───────────────────────────────────────────────
-// biz_match_override(JSONB): { grade: "소상공인"|"중소기업", jg: "가능"|"불가", sj: "불가"|"일반형"|"혁신형" }
+// biz_match_override(JSONB): { grade: "소상공인"|"중소기업"|"둘다", jg: "가능"|"불가", sj: "불가"|"일반형"|"혁신형" }
 // 키가 없으면 그 항목은 자동판정. 빈 객체 {} = 사용자가 보정을 모두 해제한 상태(저장 시 null로 기록).
 // 수동값은 언제나 자동판정보다 우선한다.
 function bizOverride(company) {
@@ -888,6 +888,9 @@ function bizOverride(company) {
   return (v && typeof v === "object" && !Array.isArray(v)) ? v : {};
 }
 var MANUAL_TAG = "✎ 사람이 직접 수정함 (자동판정 무시)";
+// grade "둘다" = 소상공인 자금·중소기업 자금을 둘 다 신청하는 업체(2026-12-05 요청).
+//   규모 판정은 소상공인(yes)으로 두어 소진공 자동판정이 살고, 중진공은 jg 보정이 없으면 "가능"으로 본다.
+var GRADE_BOTH = "둘다";
 
 // graduation_override(JSONB): { "hidden": true } 이면 졸업(마일스톤) 후보 배지를 자동판별돼도 숨김.
 function graduationOverride(company) {
@@ -903,6 +906,7 @@ function isGraduationHidden(company) { return graduationOverride(company).hidden
 function judgeSmallBiz(company) {
   var ov = bizOverride(company);
   if (ov.grade === "소상공인") return { status: "yes", manual: true, reason: MANUAL_TAG + "\n규모: 소상공인 → 소기업에 포함 (소상공인 ⊂ 소기업)" };
+  if (ov.grade === GRADE_BOTH) return { status: "yes", manual: true, reason: MANUAL_TAG + "\n규모: 2개 다 해당 (소상공인·중소기업 자금 모두 신청)" };
   if (ov.grade === "중소기업") return { status: "no", manual: true, reason: MANUAL_TAG + "\n규모: 중소기업 → 소기업 아님" };
   var cap = bizScaleCap(company && company.industry);
   var avg = bizAvgRevenue(company);
@@ -930,6 +934,7 @@ function judgeSososang(company) {
   var limit = sosangEmpLimit(company && company.industry);
   var groupLabel = limit === 10 ? "광업·제조·건설·운수" : "그 외 업종";
   if (ov.grade === "소상공인") return { status: "yes", limit: limit, manual: true, reason: MANUAL_TAG + "\n규모: 소상공인" };
+  if (ov.grade === GRADE_BOTH) return { status: "yes", limit: limit, manual: true, reason: MANUAL_TAG + "\n규모: 2개 다 해당 → 소상공인 자금 신청" };
   if (ov.grade === "중소기업") return { status: "no", limit: limit, manual: true, reason: MANUAL_TAG + "\n규모: 중소기업 → 소상공인 아님" };
   var small = judgeSmallBiz(company);
   if (small.status === "unknown") {
@@ -969,6 +974,7 @@ function judgeJunginggong(company, so) {
   // 수동 보정은 자동판정보다 우선 — 규모 판정 불가 가드보다도 먼저 적용한다
   if (ov.jg === "가능") return { eligible: true, manual: true, reason: MANUAL_TAG + "\n중진공 신청 가능" };
   if (ov.jg === "불가") return { eligible: false, manual: true, reason: MANUAL_TAG + "\n중진공 신청 불가" };
+  if (ov.grade === GRADE_BOTH) return { eligible: true, manual: true, reason: MANUAL_TAG + "\n규모: 2개 다 해당 → 중진공 신청 가능" };
   var un = bizUnknownReason(company, so);
   if (un) return { eligible: null, reason: un };
   if (so.status === "no") return { eligible: true, reason: "소상공인 아님 → 중진공 신청 가능" };
@@ -1072,7 +1078,8 @@ function BizScaleBadges({ company, size, editable, onChange, onHideGraduation })
   // 소기업·소상공인 중 하나라도 unknown(정보부족)이면 null → 배지 렌더 안 함(공란)
   var grade = null;
   if (small.status !== "unknown" && so.status !== "unknown") {
-    if (so.status === "yes") grade = { text: "소상공인", bg: "#EFF6FF", color: "#1D4ED8", tip: small.reason + "\n" + so.reason };
+    if (ov.grade === GRADE_BOTH) grade = { text: "소상공인·중소기업", bg: "#F0FDF4", color: "#15803D", tip: so.reason };
+    else if (so.status === "yes") grade = { text: "소상공인", bg: "#EFF6FF", color: "#1D4ED8", tip: small.reason + "\n" + so.reason };
     // 소기업이지만 소상공인은 아닌 기업(small=yes, so=no)도 여기로 → [중소기업]
     else grade = { text: "중소기업", bg: "#FEF2F2", color: "#B91C1C", tip: small.status === "no" ? small.reason : small.reason + "\n" + so.reason };
   }
@@ -1136,7 +1143,7 @@ function BizScaleBadges({ company, size, editable, onChange, onHideGraduation })
       {/* 보정 패널 — 자동판정보다 항상 우선. "자동판정"을 고르면 원래 로직으로 복귀 */}
       {editable && editing && (
         <div style={{ background: "#fff", border: "1px solid #E8E5E0", borderRadius: 8, padding: "9px 10px", marginTop: 3, width: "100%", boxSizing: "border-box" }}>
-          {ovRow("규모", "grade", [{ label: "자동판정", v: null }, { label: "소상공인", v: "소상공인" }, { label: "중소기업", v: "중소기업" }])}
+          {ovRow("규모", "grade", [{ label: "자동판정", v: null }, { label: "소상공인", v: "소상공인" }, { label: "중소기업", v: "중소기업" }, { label: "2개 다 해당", v: GRADE_BOTH }])}
           {ovRow("중진공", "jg", [{ label: "자동판정", v: null }, { label: "가능", v: "가능" }, { label: "불가", v: "불가" }])}
           {ovRow("소진공", "sj", [{ label: "자동판정", v: null }, { label: "불가", v: "불가" }, { label: "일반형", v: "일반형" }, { label: "혁신형", v: "혁신형" }])}
           <div style={{ fontSize: 9, color: "#888", lineHeight: 1.5, borderTop: "1px solid #F0EEE9", paddingTop: 6 }}>
@@ -5793,6 +5800,11 @@ function ExportButton({ rows, filenamePrefix, label, canExport }) {
     </button>
   );
 }
+// 백업용 전체 행 조회 — select("*") 한 번은 PostgREST 상한(1,000행)에서 잘린다(2026-12-05: 기관진행 3,150 중 1,000).
+// 모든 백업 테이블에 id 가 있으니 id 순으로 1,000행씩 끝까지 받는다(created_at 없는 테이블도 안전).
+function fetchAllRowsForBackup(table) {
+  return fetchAllRows(table, "*", { orderBy: "id", tieBreak: null, label: "백업:" + table });
+}
 // 테이블 전체를 서버에서 직접 조회해 CSV로 내려받는 백업 버튼 (부분 로드와 무관하게 전체 백업)
 function ExportTableButton({ table, filenamePrefix, label }) {
   const [busy, setBusy] = useState(false);
@@ -5800,7 +5812,7 @@ function ExportTableButton({ table, filenamePrefix, label }) {
     <button disabled={busy} onClick={async function() {
       setBusy(true);
       try {
-        var r = await supabase.from(table).select("*");
+        var r = await fetchAllRowsForBackup(table);
         if (r.error) { alert("백업 실패(" + table + "): " + r.error.message); return; }
         if (!r.data || r.data.length === 0) { alert("데이터가 없어요: " + table); return; }
         exportToCsv((filenamePrefix || table) + "_" + csvDateStamp() + ".csv", r.data);
@@ -5843,7 +5855,7 @@ function BackupView({ canExport }) {
     for (var i = 0; i < BACKUP_TABLES.length; i++) {
       var tb = BACKUP_TABLES[i];
       try {
-        var r = await supabase.from(tb.t).select("*");
+        var r = await fetchAllRowsForBackup(tb.t);
         if (!r.error && r.data && r.data.length) {
           exportToCsv(tb.n + "_" + csvDateStamp() + ".csv", r.data);
           await new Promise(function(res) { setTimeout(res, 500); }); // 다중 다운로드 간격
