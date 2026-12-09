@@ -15441,8 +15441,8 @@ function IndustryCell({ co, setCompanies, companies }) {
 
   if (!editing) return (
     <span onClick={function() { setEditing(true); }}
-      style={{ cursor: "pointer", padding: "2px 6px", borderRadius: 4, fontSize: 11, display: "inline-flex", alignItems: "center", gap: 3, color: selectedList.length > 0 ? "#4338CA" : "#CCC",
-        background: selectedList.length > 0 ? "#EEF2FF" : "transparent", maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+      style={{ cursor: "pointer", padding: "2px 6px", borderRadius: 4, fontSize: 11, color: selectedList.length > 0 ? "#4338CA" : "#CCC",
+        background: selectedList.length > 0 ? "#EEF2FF" : "transparent", display: "inline-block", verticalAlign: "middle", boxSizing: "border-box", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
       onMouseEnter={function(e) { e.currentTarget.style.background = "#EEF2FF"; }}
       onMouseLeave={function(e) { e.currentTarget.style.background = selectedList.length > 0 ? "#EEF2FF" : "transparent"; }}
       title={selectedList.join(", ")}>
@@ -15992,7 +15992,7 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
         )}
       </div>
       {/* 태블릿(768~1024px)에서 부가 컬럼 숨기고 업체명에 여유 주기 */}
-      <style>{"@media (max-width:1024px){.lst-hide-tablet{display:none !important;}.lst-table{min-width:0 !important;}.lst-name-cell{width:auto !important;min-width:180px !important;max-width:none !important;}.lst-name-inner{flex-wrap:wrap !important;align-items:flex-start !important;row-gap:4px !important;}.lst-name-text{flex:0 0 100% !important;font-size:15px !important;-webkit-line-clamp:3 !important;}.lst-region-tablet{display:inline-flex !important;}}"}</style>
+      <style>{"@media (max-width:1024px){.lst-hide-tablet{display:none !important;}.lst-table{min-width:0 !important;}.lst-name-cell{width:190px !important;min-width:190px !important;max-width:190px !important;}.lst-name-inner{flex-wrap:wrap !important;align-items:flex-start !important;row-gap:4px !important;}.lst-name-text{flex:0 0 100% !important;font-size:15px !important;-webkit-line-clamp:3 !important;}.lst-region-tablet{display:inline-flex !important;}}"}</style>
       <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #E8E5E0", overflow: "hidden" }}>
         <EmbedFillBox style={{ overflowX: "auto", maxHeight: "calc(100vh - 220px)", overflowY: "auto" }}>
         <table className="lst-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: 1200, tableLayout: "fixed" }}>
@@ -16038,7 +16038,7 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
                       <div className="lst-name-inner" style={{ display: "flex", alignItems: "center", gap: 5 }}>
                         <span className="lst-name-text" style={{ minWidth: 0, whiteSpace: "normal", wordBreak: "keep-all", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: 1.3 }}>{co.name}</span>
                         {(function() { var tm = teamOf(co); return <span title="팀 (저장값 우선 · 없으면 업체명 기준 자동)" style={{ flexShrink: 0, fontSize: 9, padding: "2px 6px", borderRadius: 99, fontWeight: 700, whiteSpace: "nowrap", background: tm === "법인팀" ? "#EEF2FF" : "#F0FDF4", color: tm === "법인팀" ? "#4338CA" : "#15803D" }}>{tm}</span>; })()}
-                        {co.region ? (function() { var rc = getRegionColor(co.region); return <span className="lst-region-tablet" style={{ display: "none", flexShrink: 0, fontSize: 11, padding: "2px 8px", borderRadius: 6, fontWeight: 600, background: rc.bg, color: rc.text, whiteSpace: "nowrap" }}>{co.region}</span>; })() : null}
+                        {co.region ? (function() { var rc = getRegionColor(co.region); return <span className="lst-region-tablet" title={co.region} style={{ display: "none", flexShrink: 1, minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", boxSizing: "border-box", fontSize: 11, padding: "2px 8px", borderRadius: 6, fontWeight: 600, background: rc.bg, color: rc.text, whiteSpace: "nowrap" }}>{co.region}</span>; })() : null}
                         {isStagnant(co) && <span title={(co.stagn_stage || "") + " " + co.stagnant_days + "일째 (기준 " + co.stagn_threshold + "일)"} style={{ fontSize: 10, color: "#DC2626" }}>⚠</span>}
                         {(function() { var yr = youthReapplyStatus(co, (agencyByName[co.name] || []).map(function(x) { return x.fund_product; })); return yr && yr.eligible ? <span title={"청년창업 부결 " + yr.rejectedDate + " · 6개월 경과(재신청 가능일 " + yr.reapplyDate + ")"} style={{ flexShrink: 0, fontSize: 9, padding: "2px 6px", borderRadius: 99, fontWeight: 700, whiteSpace: "nowrap", background: "#DCFCE7", color: "#15803D", border: "1px solid #86EFAC" }}>재신청 가능</span> : null; })()}
                         <button onClick={e => { e.stopPropagation(); setEditNameId(co.id); setEditNameVal(co.name); }}
@@ -16108,7 +16108,7 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
                           placeholder="대표자" style={{ width: 66, padding: "3px 6px", border: "1px solid #4338CA", borderRadius: 4, fontSize: 12, outline: "none" }} />
                       : (co.representative || "-")}
                   </td>
-                  <td style={{ padding: "11px 13px", fontSize: 12, whiteSpace: "nowrap" }}>{co.assignee || "-"}</td>
+                  <td title={co.assignee || ""} style={{ padding: "11px 13px", fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{co.assignee || "-"}</td>
                   <td style={{ padding: "11px 13px", whiteSpace: "nowrap" }}><span style={{ fontSize: 10, padding: "3px 8px", borderRadius: 99, background: sc.bg, color: sc.text, border: `1px solid ${sc.border}`, fontWeight: 600 }}>{co.stage}</span>{(function(){ var ms = masterStatus(co.name); return ms ? <span style={{ display: "inline-block", marginLeft: 4, fontSize: 9, padding: "3px 7px", borderRadius: 99, background: ms.bg, color: ms.text, fontWeight: 700 }} title="여러 기관 종합 상태">{ms.label}</span> : null; })()}</td>
                   <td className="lst-hide-tablet" style={{ padding: "11px 13px", textAlign: "center" }}>{(function() { var cnt = isListDup(co); return cnt ? <span title={"같은 사업장이 총 " + cnt + "건 등록됨"} style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 99, background: "#FEE2E2", color: "#DC2626", whiteSpace: "nowrap" }}>중복</span> : null; })()}</td>
                   {/* 📝 계약 — 2글자 뱃지. 배경색=단계, 테두리색=방치 정도(3일↑ 노랑 / 7일↑ 빨강). 미정이면 빈 칸. */}
