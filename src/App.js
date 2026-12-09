@@ -1437,6 +1437,30 @@ function isReapplyExempt(g) { return REAPPLY_EXEMPT_GROUPS.indexOf(g) >= 0; }
 // ⛳ 기업입력칸 시작 — 이 구간은 scripts/test-company-input-fields.mjs 가 소스째 떼어내 실행한다.
 //    ⚠️ 마커 문구를 바꾸면 테스트가 통째로 죽는다. supabase·React 를 참조하지 말 것(순수해야 떼어낼 수 있다).
 //
+// ⛳ 신용상태 시작 — 기업목록 「상태」 칸(체납·연체·회생·파산 표시, 2026-12-09)
+//    SQL: 신용상태_credit_flags_컬럼추가.sql (+ _rollback / _검증) · 테스트 scripts/test-credit-flags.mjs
+//    companies.credit_flags(jsonb 문자열 배열)에 아래 key 만 저장한다. 여러 개 동시에 켤 수 있다.
+//    ⚠️ key 문구를 바꾸면 저장된 값이 조용히 꺼진 것처럼 보인다. supabase·React 를 참조하지 말 것.
+const CREDIT_FLAG_OPTIONS = [
+  { key: "체납", bg: "#FEF3C7", text: "#B45309", border: "#FCD34D" },
+  { key: "연체", bg: "#FFEDD5", text: "#C2410C", border: "#FDBA74" },
+  { key: "회생", bg: "#FCE7F3", text: "#BE185D", border: "#F9A8D4" },
+  { key: "파산", bg: "#FEE2E2", text: "#B91C1C", border: "#FCA5A5" },
+];
+// 저장값(배열·JSON 문자열·null) → 정해진 순서의 key 배열. 모르는 값·중복은 버린다.
+function normalizeCreditFlags(v) {
+  var arr = v;
+  if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch (e) { arr = []; } }
+  if (!Array.isArray(arr)) return [];
+  return CREDIT_FLAG_OPTIONS.map(function(o) { return o.key; }).filter(function(k) { return arr.indexOf(k) >= 0; });
+}
+function toggleCreditFlag(v, key) {
+  var cur = normalizeCreditFlags(v);
+  var next = cur.indexOf(key) >= 0 ? cur.filter(function(k) { return k !== key; }) : cur.concat([key]);
+  return normalizeCreditFlags(next);
+}
+// ⛳ 신용상태 끝
+//
 // 🧾 기업 입력칸 보강 (2026-10-08) — SQL: 기업입력칸_보강_컬럼추가.sql (+ _rollback / _검증)
 //    대표자 생년월일→만 나이 · 설립연월→업력 · 매출 증가율 · 보유 인증 체크.
 //    나이·업력·증가율은 **저장하지 않고 매번 계산**한다(시간이 지나면 저절로 바뀌는 값이라).
@@ -15440,6 +15464,70 @@ function IndustryCell({ co, setCompanies, companies }) {
   );
 }
 
+// 기업목록 「상태」 칸 — 체납·연체·회생·파산 버튼 (2026-12-09)
+// 업종 칸(IndustryCell)처럼 누르면 바로 저장한다. 저장하는 칸은 credit_flags 하나뿐이다.
+function CreditFlagCell({ co, setCompanies }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const ref = useRef(null);
+  var flags = normalizeCreditFlags(co.credit_flags);
+
+  useEffect(function() {
+    if (!open) return;
+    function handleClick(e) { if (ref.current && !ref.current.contains(e.target)) setOpen(false); }
+    function handleKey(e) { if (e.key === "Escape") setOpen(false); }
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return function() {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  var toggle = async function(key) {
+    if (saving) return;
+    var next = toggleCreditFlag(co.credit_flags, key);
+    setSaving(true);
+    var r = await supabase.from("companies").update({ credit_flags: next, updated_at: new Date().toISOString() }).eq("id", co.id);
+    setSaving(false);
+    if (r.error) { alert("저장 실패: " + r.error.message); return; }
+    setCompanies && setCompanies(function(prev) { return prev.map(function(c) { return c.id === co.id ? Object.assign({}, c, { credit_flags: next }) : c; }); });
+  };
+
+  var chip = function(o, on, small) {
+    return (
+      <span key={o.key} style={{ fontSize: small ? 10 : 11, padding: small ? "1px 6px" : "3px 9px", borderRadius: 99, fontWeight: 700, whiteSpace: "nowrap",
+        background: on ? o.bg : "#fff", color: on ? o.text : "#AAA", border: "1px solid " + (on ? o.border : "#E5E5E5") }}>{o.key}</span>
+    );
+  };
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <span onClick={function() { setOpen(!open); }} title="눌러서 체납·연체·회생·파산 표시"
+        style={{ cursor: "pointer", display: "inline-flex", flexWrap: "wrap", gap: 3, alignItems: "center", padding: "2px 4px", borderRadius: 4, minHeight: 18 }}
+        onMouseEnter={function(e) { e.currentTarget.style.background = "#F5F5F4"; }}
+        onMouseLeave={function(e) { e.currentTarget.style.background = "transparent"; }}>
+        {flags.length > 0
+          ? CREDIT_FLAG_OPTIONS.filter(function(o) { return flags.indexOf(o.key) >= 0; }).map(function(o) { return chip(o, true, true); })
+          : <span style={{ fontSize: 11, color: "#CCC" }}>+ 표시</span>}
+      </span>
+      {open && (
+        <div style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, zIndex: 999, background: "#fff", border: "1px solid #E8E5E0", borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,0.12)", padding: 8, display: "flex", gap: 6, alignItems: "center" }}>
+          {CREDIT_FLAG_OPTIONS.map(function(o) {
+            var on = flags.indexOf(o.key) >= 0;
+            return (
+              <button key={o.key} onClick={function() { toggle(o.key); }} disabled={saving}
+                style={{ background: "none", border: "none", padding: 0, cursor: saving ? "wait" : "pointer" }}>
+                {chip(o, on, false)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // 업종 선택 접기 패널 (기업 상세 패널용)
 // 통합 옵션이 수십 개로 늘면서 업종 칩이 상세 화면을 꽉 채웠다. 평소엔 접어서 선택된 것만
 // 요약해 보여주고, "업종 선택"을 눌렀을 때만 펼친다.
@@ -15662,10 +15750,10 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
   //  "기타"도 숨기지 않는다(2026-08-21) — 눌러서 메모를 쓰는 칸이라, 숨기면 좁은 화면에서
   //  메모 기능 자체에 손이 닿지 않는다. 실측 최소폭: 대표자80+담당60+진행단계175+계약46+기타140+작업110
   //  = 611 + 업체명(auto, min 180) ≈ 791px → 1024px 화면에서 여유 있게 들어간다.
-  const LIST_TABLET_HIDE = ["유형", "지역", "업종", "규모/기관", "중복", "신청기관", "계약일", "진행기관", "23년~25년 매출", "26년 상반기 매출", "신용점수"];
+  const LIST_TABLET_HIDE = ["유형", "상태", "지역", "업종", "규모/기관", "중복", "신청기관", "계약일", "진행기관", "23년~25년 매출", "26년 상반기 매출", "신용점수"];
   // 컬럼 너비 수동 조절 (헤더 경계 드래그) - 브라우저(localStorage)에 자동 저장
   const DEFAULT_LIST_COL_WIDTHS = {
-    "업체명": 200, "유형": 80, "지역": 90, "업종": 120, "규모/기관": 130, "대표자": 80, "담당": 60,
+    "업체명": 200, "유형": 80, "상태": 80, "지역": 90, "업종": 120, "규모/기관": 130, "대표자": 80, "담당": 60,
     "진행단계": 175, "중복": 56, "계약": 46, "신청기관": 150, "계약일": 90, "진행기관": 140,
     "23년~25년 매출": 160, "26년 상반기 매출": 120, "신용점수": 90, "기타": 140, "작업": 110
   };
@@ -15910,7 +15998,7 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
         <table className="lst-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: 1200, tableLayout: "fixed" }}>
           <thead>
             <tr style={{ background: "#F7F6F3", borderBottom: "1px solid #E8E5E0", position: "sticky", top: 0, zIndex: 2 }}>
-              {["업체명","유형","지역","업종","규모/기관","대표자","담당","진행단계","중복","계약","신청기관","계약일","진행기관","23년~25년 매출","26년 상반기 매출","신용점수","기타","작업"].map(h => {
+              {["업체명","유형","상태","지역","업종","규모/기관","대표자","담당","진행단계","중복","계약","신청기관","계약일","진행기관","23년~25년 매출","26년 상반기 매출","신용점수","기타","작업"].map(h => {
                 var hideTablet = LIST_TABLET_HIDE.indexOf(h) >= 0;
                 var w = h === "업체명" ? Math.max(180, listColWidths[h] || 180) : listColWidths[h];
                 return (
@@ -15963,6 +16051,9 @@ function ListView({ filtered, companies, search, setSearch, filterStage, setFilt
                     )}
                   </td>
                   <td className="lst-hide-tablet" style={{ padding: "11px 8px", whiteSpace: "nowrap" }}><span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 99, background: co.type === "법인" ? "#EEF2FF" : "#F0FDF4", color: co.type === "법인" ? "#4338CA" : "#15803D", fontWeight: 600 }}>{co.type === "법인" ? "법인사업자" : "개인사업자"}</span></td>
+                  <td className="lst-hide-tablet" style={{ padding: "6px 8px", verticalAlign: "middle" }} onClick={function(e) { e.stopPropagation(); }}>
+                    <CreditFlagCell co={co} setCompanies={setCompanies} />
+                  </td>
                   <td className="lst-hide-tablet" style={{ padding: "11px 8px", fontSize: 12, color: "#555", whiteSpace: "nowrap", maxWidth: 90, overflow: "hidden", textOverflow: "ellipsis" }} onClick={e => e.stopPropagation()}>
                     {editRowId === co.id ? (
                       <input value={editRow.region} onChange={function(e) { var v = e.target.value; setEditRow(function(p) { return Object.assign({}, p, { region: v }); }); }}
