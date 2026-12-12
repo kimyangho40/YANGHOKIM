@@ -9,7 +9,7 @@ select json_build_object(
   '3_제약', (select case when count(*) = 1 then 'pass' else 'FAIL: ' || count(*) end from pg_constraint
               where conrelid = 'public.companies'::regclass and conname = 'companies_credit_flags_chk'),
   '4_어휘밖_값_0', (select case when count(*) = 0 then 'pass' else 'FAIL: ' || count(*) end from public.companies
-              where not (credit_flags <@ '["체납","연체","회생","파산"]'::jsonb)),
+              where not (credit_flags <@ '["체납","연체","신용회복","회생","파산"]'::jsonb)),
   '5_RLS_켜짐', (select case when relrowsecurity then 'pass' else 'FAIL' end from pg_class where oid = 'public.companies'::regclass),
   '6_anon_컬럼권한_0', (select case when count(*) = 0 then 'pass' else 'FAIL: ' || count(*) end from information_schema.column_privileges
               where table_schema = 'public' and table_name = 'companies' and grantee = 'anon' and column_name = 'credit_flags'),

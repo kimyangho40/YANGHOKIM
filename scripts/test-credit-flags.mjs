@@ -20,7 +20,8 @@ const cases = [
   ["끄기", f.toggleCreditFlag(["체납", "연체"], "체납"), ["연체"]],
   ["여러 개 켜기 순서", f.toggleCreditFlag(["파산"], "연체"), ["연체", "파산"]],
   ["null 에서 켜기", f.toggleCreditFlag(null, "회생"), ["회생"]],
-  ["어휘 4개", f.CREDIT_FLAG_OPTIONS.map(o => o.key), ["체납", "연체", "회생", "파산"]],
+  ["어휘 5개", f.CREDIT_FLAG_OPTIONS.map(o => o.key), ["체납", "연체", "신용회복", "회생", "파산"]],
+  ["신용회복 순서", f.normalizeCreditFlags(["파산", "신용회복", "체납"]), ["체납", "신용회복", "파산"]],
   ["SQL 제약 어휘 = App.js 어휘", JSON.parse(sql.match(/<@ '(\[.*?\])'/)[1]), f.CREDIT_FLAG_OPTIONS.map(o => o.key)],
 ];
 let pass = 0;

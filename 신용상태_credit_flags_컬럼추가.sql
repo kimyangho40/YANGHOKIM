@@ -15,7 +15,7 @@ alter table public.companies add column if not exists credit_flags jsonb not nul
 alter table public.companies drop constraint if exists companies_credit_flags_chk;
 alter table public.companies add constraint companies_credit_flags_chk
   check (jsonb_typeof(credit_flags) = 'array'
-         and credit_flags <@ '["체납","연체","회생","파산"]'::jsonb);
+         and credit_flags <@ '["체납","연체","신용회복","회생","파산"]'::jsonb);
 
 comment on column public.companies.credit_flags is '체납·연체·회생·파산 표시(문자열 배열) — App.js CREDIT_FLAG_OPTIONS 어휘만 저장';
 

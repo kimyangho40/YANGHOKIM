@@ -1444,6 +1444,7 @@ function isReapplyExempt(g) { return REAPPLY_EXEMPT_GROUPS.indexOf(g) >= 0; }
 const CREDIT_FLAG_OPTIONS = [
   { key: "체납", bg: "#FEF3C7", text: "#B45309", border: "#FCD34D" },
   { key: "연체", bg: "#FFEDD5", text: "#C2410C", border: "#FDBA74" },
+  { key: "신용회복", bg: "#EDE9FE", text: "#6D28D9", border: "#C4B5FD" }, // 2026-12-12 추가 — SQL: 신용상태_신용회복_추가.sql
   { key: "회생", bg: "#FCE7F3", text: "#BE185D", border: "#F9A8D4" },
   { key: "파산", bg: "#FEE2E2", text: "#B91C1C", border: "#FCA5A5" },
 ];
@@ -15503,7 +15504,7 @@ function CreditFlagCell({ co, setCompanies }) {
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <span onClick={function() { setOpen(!open); }} title="눌러서 체납·연체·회생·파산 표시"
+      <span onClick={function() { setOpen(!open); }} title="눌러서 체납·연체·신용회복·회생·파산 표시"
         style={{ cursor: "pointer", display: "inline-flex", flexWrap: "wrap", gap: 3, alignItems: "center", padding: "2px 4px", borderRadius: 4, minHeight: 18 }}
         onMouseEnter={function(e) { e.currentTarget.style.background = "#F5F5F4"; }}
         onMouseLeave={function(e) { e.currentTarget.style.background = "transparent"; }}>
