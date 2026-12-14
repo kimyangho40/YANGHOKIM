@@ -4437,6 +4437,14 @@ function formatPhone(v) {
   return d.slice(0,3) + "-" + d.slice(3,7) + "-" + d.slice(7,11);
 }
 
+// 법인등록번호 자동 하이픈 (1101111234567 → 110111-1234567, 13자리)
+function formatCorpNumber(v) {
+  if (!v) return "";
+  var d = String(v).replace(/[^0-9]/g, "").slice(0, 13);
+  if (d.length <= 6) return d;
+  return d.slice(0, 6) + "-" + d.slice(6);
+}
+
 // 사업자등록번호 자동 하이픈 (1234567890 → 123-45-67890)
 function formatBizNumber(v) {
   if (!v) return "";
@@ -9728,6 +9736,7 @@ function CRMApp({ profile, session }) {
       founded_month: rest.founded_month ? (parseInt(rest.founded_month) || null) : null,
       application_month: rest.application_month,
       business_number: rest.business_number,
+      corp_number: rest.corp_number,
       business_type: rest.business_type,
       industry: rest.industry,
       region: rest.region,
@@ -17389,7 +17398,7 @@ function CompanyModal({ company, onClose, onSave, currentUser, onAgencyRegistere
     }
   }
 
-  const FIELD_LABELS_X = { name: "업체명", representative: "대표자", phone: "연락처", region: "지역", address: "상세 주소", industry: "업종", employee_count: "직원수", credit_score_kcb: "KCB점수", credit_score_nice: "NICE점수", founded_year: "설립연도", founded_month: "설립월", revenue_2025: "2025년 매출", revenue_2024: "2024년 매출", revenue_2023: "2023년 매출", revenue_2026_h1: "2026년 상반기 매출", business_number: "사업자번호", business_type: "사업자유형", type: "유형" };
+  const FIELD_LABELS_X = { name: "업체명", representative: "대표자", phone: "연락처", region: "지역", address: "상세 주소", industry: "업종", employee_count: "직원수", credit_score_kcb: "KCB점수", credit_score_nice: "NICE점수", founded_year: "설립연도", founded_month: "설립월", revenue_2025: "2025년 매출", revenue_2024: "2024년 매출", revenue_2023: "2023년 매출", revenue_2026_h1: "2026년 상반기 매출", business_number: "사업자번호", corp_number: "법인등록번호", business_type: "사업자유형", type: "유형" };
   async function handleXlsxAttach(file) {
     if (!file) return;
     try {
@@ -18528,12 +18537,17 @@ function CompanyModal({ company, onClose, onSave, currentUser, onAgencyRegistere
                   <input type="text" inputMode="numeric" value={(function() { if (!data.founded_year && !data.founded_month) return ""; var y = data.founded_year || ""; var m = data.founded_month; if (!m && m !== 0) return y; return y + "-" + String(m); })()} placeholder="YYYY-MM (예: 2018-08)" onChange={function(e) { var raw = e.target.value.replace(/[^0-9]/g, ""); var year = raw.slice(0, 4); var monthRaw = raw.slice(4, 6); var monthNum; if (monthRaw.length === 0) { monthNum = ""; } else { monthNum = parseInt(monthRaw); if (monthNum > 12) monthNum = 12; } setData(function(p) { return Object.assign({}, p, { founded_year: year, founded_month: monthNum }); }); }} style={{ width: "100%", fontSize: 13, fontWeight: 600, background: "transparent", border: "none", outline: "none", minWidth: 0, boxSizing: "border-box" }} />
                 </div>
                 <div style={{ background: "#F7F6F3", borderRadius: 8, padding: "10px 13px" }}>
-                  <div style={{ fontSize: 11, color: "#888", marginBottom: 5 }}>계약일</div>
-                  <input type="date" value={data.contract_date || ""} onChange={function(e) { var v = e.target.value; setData(function(p) { return Object.assign({}, p, { contract_date: v }); }); }} style={{ width: "auto", fontSize: 13, fontWeight: 600, background: "transparent", border: "none", outline: "none" }} />
-                </div>
-                <div style={{ background: "#F7F6F3", borderRadius: 8, padding: "10px 13px" }}>
                   <div style={{ fontSize: 11, color: "#888", marginBottom: 5 }}>사업자등록번호</div>
                   <input type="text" value={data.business_number || ""} placeholder="1234567890" onChange={function(e) { var v = formatBizNumber(e.target.value); setData(function(p) { return Object.assign({}, p, { business_number: v }); }); }} style={{ width: "100%", fontSize: 13, fontWeight: 600, background: "transparent", border: "none", outline: "none" }} />
+                </div>
+                {/* 법인등록번호 (2026-12-14) — 선택 입력. 개인사업자는 없으므로 비워 두면 된다. SQL: 법인등록번호_corp_number_컬럼추가.sql */}
+                <div style={{ background: "#F7F6F3", borderRadius: 8, padding: "10px 13px" }}>
+                  <div style={{ fontSize: 11, color: "#888", marginBottom: 5 }}>법인등록번호 <span style={{ color: "#AAA", fontSize: 9 }}>(선택 · 법인만)</span></div>
+                  <input type="text" inputMode="numeric" value={data.corp_number || ""} placeholder="1101111234567" onChange={function(e) { var v = formatCorpNumber(e.target.value); setData(function(p) { return Object.assign({}, p, { corp_number: v }); }); }} style={{ width: "100%", fontSize: 13, fontWeight: 600, background: "transparent", border: "none", outline: "none" }} />
+                </div>
+                <div style={{ background: "#F7F6F3", borderRadius: 8, padding: "10px 13px", gridColumn: "1 / -1" }}>
+                  <div style={{ fontSize: 11, color: "#888", marginBottom: 5 }}>계약일</div>
+                  <input type="date" value={data.contract_date || ""} onChange={function(e) { var v = e.target.value; setData(function(p) { return Object.assign({}, p, { contract_date: v }); }); }} style={{ width: "auto", fontSize: 13, fontWeight: 600, background: "transparent", border: "none", outline: "none" }} />
                 </div>
               </div>
               {/* 사업자 유형 + 지역 */}
