@@ -30389,7 +30389,9 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
     "예산 소진으로 컨설턴트 보류","예산 소진으로 자금 신청 보류","사업전환 승인",
     // 🚫 최종 결과. 구조혁신은 매달 재신청이 없으므로 이 값을 골라도 재신청 체크리스트가
     //    안 뜨고 다음 달 건도 안 생긴다(isReapplyExempt). '사업전환 승인' 과 짝이다.
-    "부결"
+    "부결",
+    // 2026-12-21 요청: 예산 소진 사유가 아닌 일반 보류. 집계는 STATUS_GROUPS.hold, 카드는 SYNC_NO_MOVE_STATUS(이동 없음)에 이미 들어 있다.
+    "보류"
   ];
   var GUJOHYEOK_STATUS_COLORS = {
     "시작전":                       { bg: "#F7F6F3", text: "#888" },
@@ -30406,6 +30408,8 @@ function AgencyView({ jumpToMonth, jumpToGroup, jumpToYear }) {
     "사업전환 승인":                { bg: "#1D9E75", text: "#fff" },
     // 다른 기관 부결과 같은 색이어야 한다(STATUS_COLORS_MAP). 빠뜨리면 회색 폴백으로 샌다.
     "부결":                         { bg: "#FEF2F2", text: "#DC2626" },
+    // 다른 기관 보류와 같은 색(STATUS_COLORS_MAP).
+    "보류":                         { bg: "#F5F3FF", text: "#7C3AED" },
   };
   var DELIVERED_DOCS_OPTIONS = ["부의 기업","승인신청서","전문위원 스크립트","컨설팅 스크립트","최종 스크립트"];
   var STATUS_OPTIONS = activeGroup === "구조혁신&사업전환"
