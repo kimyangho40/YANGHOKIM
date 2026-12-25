@@ -22,9 +22,17 @@ function BuildBadge() {
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
+// 🧪 개발 서버 전용 미리보기 — /?preview=pipeline-list 로 열면 로그인·DB 없이 가짜 데이터로 리스트형 화면만 그린다.
+//    배포본(production)에서는 이 분기 자체가 빌드에서 빠진다(process.env.NODE_ENV 가 상수로 치환됨).
+var previewEl = null;
+if (process.env.NODE_ENV === 'development' && new URLSearchParams(window.location.search).get('preview') === 'pipeline-list') {
+  const PipelineListView = require('./pages/PipelineListView').default;
+  const S = require('./pages/pipelineListSample');
+  previewEl = <PipelineListView data={{ companies: S.SAMPLE_COMPANIES, cases: S.SAMPLE_CASES, logs: S.SAMPLE_LOGS }} today="2026-12-24" myName="양호" keepOrder initialOpenIds={["c1", "c2"]} />;
+}
 root.render(
   <React.StrictMode>
-    <App />
+    {previewEl || <App />}
     <BuildBadge />
   </React.StrictMode>
 );

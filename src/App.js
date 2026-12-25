@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import AgencySites from "./pages/AgencySites";
 import GrowthRoadmap from "./pages/GrowthRoadmap";
 import CompanyMap from "./pages/CompanyMap";
+import PipelineListView from "./pages/PipelineListView";
 
 // ── Supabase 설정 ─────────────────────────────────────────────────────────────
 // 내보내기(목록 복사) 권한을 가진 계정 이메일 — 이 계정만 내보내기 버튼이 보임
@@ -8193,6 +8194,9 @@ function SplitPanes({ onClose, initialView, sendRef, onActiveView, top }) {
 // ── CRM 메인 앱 ───────────────────────────────────────────────────────────────
 function CRMApp({ profile, session }) {
   const [dashboardFilter, setDashboardFilter] = useState(null);
+  // 🗂 파이프라인 보기 방식 — "board"(단계형, 기존) / "list"(리스트형, 2026-12-24 시안). 브라우저에만 기억한다.
+  const [pipelineMode, setPipelineModeRaw] = useState(function() { try { return localStorage.getItem("pipelineMode") === "list" ? "list" : "board"; } catch (e) { return "board"; } });
+  const setPipelineMode = useCallback(function(m) { setPipelineModeRaw(m); try { localStorage.setItem("pipelineMode", m); } catch (e) {} }, []);
   const [view, setViewRaw] = useState(() => {
     var params = new URLSearchParams(window.location.search);
     return params.get("view") || (IS_EMBED ? "blank" : "dashboard");
@@ -10962,7 +10966,8 @@ function CRMApp({ profile, session }) {
             {view === "calendar" && <CalendarView companies={companies} onSelectCompany={setSelectedCompany} profile={profile} />}
             {view === "manual" && <ManualView />}
             {view === "quicklinks" && <QuickLinksView />}
-            {view === "pipeline" && <PipelineView cardRows={pipelineCardRows} hiddenByList={pipelineCardData.hiddenByList} onClearListFilters={clearListFilters} filterAssignee={filterAssignee} setFilterAssignee={setFilterAssignee} assignees={assignees} onSelect={setSelectedCompany} setPipelineCards={setPipelineCards} setStagnConfig={setStagnConfig} canEditMapping={profile?.name === "양호"} myName={profile?.name} stagnRows={stagnRows} noCardCompanies={companiesWithoutCard} onPatchCompany={function(id, patch) { setCompanies(function(prev) { return prev.map(function(c) { return c.id === id ? Object.assign({}, c, patch) : c; }); }); }} />}
+            {view === "pipeline" && pipelineMode === "list" && <PipelineListView companies={companies} fetchAllRows={fetchAllRows} parseLoanAmount={parseLoanAmount} parseFinanceNum={parseFinanceNum} assignees={ASSIGNEES} myName={profile?.name} onSelect={setSelectedCompany} today={kstDate()} onSwitchToBoard={function() { setPipelineMode("board"); }} />}
+            {view === "pipeline" && pipelineMode !== "list" && <PipelineView onSwitchToList={function() { setPipelineMode("list"); }} cardRows={pipelineCardRows} hiddenByList={pipelineCardData.hiddenByList} onClearListFilters={clearListFilters} filterAssignee={filterAssignee} setFilterAssignee={setFilterAssignee} assignees={assignees} onSelect={setSelectedCompany} setPipelineCards={setPipelineCards} setStagnConfig={setStagnConfig} canEditMapping={profile?.name === "양호"} myName={profile?.name} stagnRows={stagnRows} noCardCompanies={companiesWithoutCard} onPatchCompany={function(id, patch) { setCompanies(function(prev) { return prev.map(function(c) { return c.id === id ? Object.assign({}, c, patch) : c; }); }); }} />}
             {view === "cases" && <ApprovalCasesView profile={profile} />}
             {view === "signoff" && <SignOffView profile={profile} onBadgeUpdate={setSignOffBadge} />}
             {/* 전체 담당자 보기는 업무노트 열람 권한(wnIsAdmin=양호)과 같은 기준으로. role='admin' 만으로는 DB(RLS)가 남의 노트를 안 준다 */}
@@ -13576,7 +13581,7 @@ function normPipeSearchName(s) {
 }
 function onlyDigits(s) { return String(s == null ? "" : s).replace(/[^0-9]/g, ""); }
 
-function PipelineView({ cardRows, hiddenByList, onClearListFilters, filterAssignee, setFilterAssignee, assignees, onSelect, setPipelineCards, setStagnConfig, canEditMapping, myName, stagnRows, noCardCompanies, onPatchCompany }) {
+function PipelineView({ onSwitchToList, cardRows, hiddenByList, onClearListFilters, filterAssignee, setFilterAssignee, assignees, onSelect, setPipelineCards, setStagnConfig, canEditMapping, myName, stagnRows, noCardCompanies, onPatchCompany }) {
   // 파이프라인 탭 진입 시 카드 최신화 (기관현황 자동동기화 결과 반영)
   useEffect(function() {
     var alive = true;
@@ -14214,6 +14219,13 @@ function PipelineView({ cardRows, hiddenByList, onClearListFilters, filterAssign
           <p style={{ color: "#888", fontSize: 13, margin: "4px 0 0" }}>회사+기관 조합 카드 · <span style={{ color: "#4338CA", fontWeight: 600 }}>카드를 드래그해서 단계 변경</span> · <span style={{ color: "#4338CA", fontWeight: 600 }}>☑ 선택</span>으로 여러 장 한 번에 이동·삭제</p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {onSwitchToList && (
+            // 🗂 리스트형(기업 1곳 = 1줄, 기관별 원형 진행률) 보기로 전환 — 읽기 전용 화면이라 카드에는 영향이 없다.
+            <div style={{ display: "flex", background: "#EEF0F4", borderRadius: 8, padding: 2 }}>
+              <button onClick={onSwitchToList} style={{ border: "none", background: "transparent", borderRadius: 6, padding: "6px 12px", fontSize: 12, fontWeight: 600, color: "#6B7280", cursor: "pointer" }}>리스트형</button>
+              <button style={{ border: "none", background: "#fff", borderRadius: 6, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: "#1A1917", boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>단계형</button>
+            </div>
+          )}
           <span style={{ fontSize: 12, color: "#888" }}>표시 <b style={{ color: "#1A1917" }}>{visibleRows.length}</b> / 전체 {(cardRows || []).length}장</span>
           {(noCardCompanies || []).length > 0 && (
             // 🃏 보드에 카드가 없는 기업 — 기관현황에 줄이 없으면 카드가 생길 방법이 없어 보드에서 통째로 빠진다.
