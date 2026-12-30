@@ -47,6 +47,43 @@ ok("정렬: 지역 융자가 1위 · 다른 지역 제외", m.total === 2 && m.t
 ok("탭·조회 연결", src.includes('id: "notices", label: "📢 지원사업"') && src.includes('orderBy: "pblanc_id", tieBreak: null'));
 ok("공고매칭 블록에 supabase 참조 없음", !/supabase|useState/.test(b[0]));
 
+console.log("\n■ 역방향(공고 → 업체) 집계");
+const page = fs.readFileSync("src/pages/NoticeMatch.jsx", "utf8");
+const d = page.match(/\/\/ ⛳ 공고역매칭-계산 시작[\s\S]*?⛳ 공고역매칭-계산 끝/);
+if (!d) { console.error("❌ 역매칭 마커를 못 찾았다."); process.exit(1); }
+// eslint-disable-next-line no-new-func
+const R = new Function(d[0] + "\n return { buildNoticeIndex, filterNoticeIndex, noticeIsNew };")();
+const RCOS = [{ ...CO, id: 1, name: "가", assignee: "유진, 관호" }, { ...CO, id: 2, name: "나", region: "서울_강남", assignee: "지혜" },
+  { ...CO, id: 3, name: "삭제", deleted_at: "2026-10-01" }];
+const RNS = [
+  N({}, { pblanc_id: "ALL", title: "전국 융자", deadline: "2026-10-30" }),
+  N({ regions: ["인천"], posted: "2026-10-07", source: "K-Startup" }, { pblanc_id: "IC", title: "인천 지원", deadline: "2026-10-10" }),
+  N({ regions: ["부산"], posted: "2026-09-01" }, { pblanc_id: "BS", title: "부산 지원" }),
+  N({}, { pblanc_id: "OLD", title: "마감 지난 공고", deadline: "2026-10-01" }),
+];
+const idx = R.buildNoticeIndex(RNS, RCOS, F.judgeNotice, NOW);
+const ids = (o) => R.filterNoticeIndex(idx, { today: "2026-10-08", ...o }).map((x) => x.notice.pblanc_id).join(",");
+ok("마감 지난 공고·삭제 업체 제외", idx.length === 3 && idx.every((x) => x.matches.every((m) => m.company.id !== 3)));
+ok("드로어 판정(matchNotices)과 같은 결과", RCOS.slice(0, 2).every((c) => {
+  const fwd = F.matchNotices(c, RNS, NOW, 99).top.map((x) => x.notice.pblanc_id + ":" + x.score).sort().join();
+  const rev = idx.flatMap((x) => x.matches.filter((m) => m.company === c).map((m) => x.notice.pblanc_id + ":" + m.score)).sort().join();
+  return fwd === rev;
+}));
+ok("기본 = 등록일 최신순(등록일 없으면 뒤)", ids({}) === "IC,BS,ALL", ids({}));
+ok("마감 임박순(마감 없으면 뒤)", ids({ sort: "deadline" }) === "IC,ALL,BS", ids({ sort: "deadline" }));
+ok("업체 많은 순", ids({ sort: "count" }) === "ALL,IC,BS", ids({ sort: "count" }));
+ok("새 공고(3일)만", ids({ newOnly: true }) === "IC" && R.noticeIsNew("2026-10-05", "2026-10-08") && !R.noticeIsNew("2026-10-04", "2026-10-08"));
+ok("출처 필터(source 없으면 기업마당)", ids({ source: "K-Startup" }) === "IC" && ids({ source: "기업마당" }) === "BS,ALL");
+ok("검색(공고명)", ids({ search: "부산" }) === "BS");
+const mine = R.filterNoticeIndex(idx, { assignee: "관호", today: "2026-10-08" });
+ok("담당자 필터 — 그 담당 업체만, 0곳 공고 숨김", mine.length === 2 && mine.every((x) => x.matches.length === 1 && x.matches[0].company.id === 1));
+ok("필터가 원본 집계를 바꾸지 않음", idx.find((x) => x.notice.pblanc_id === "ALL").matches.length === 2);
+const bigN = Array.from({ length: 450 }, (_, i) => N({ regions: [i % 3 ? "전국" : "인천"], rev_max: 10 }, { pblanc_id: "P" + i }));
+const bigC = Array.from({ length: 1000 }, (_, i) => ({ ...CO, id: i }));
+const t0 = Date.now(); R.buildNoticeIndex(bigN, bigC, F.judgeNotice, NOW);
+console.log(`  (참고) 공고 450 × 업체 1,000 전체 판정 ${Date.now() - t0}ms`);
+ok("사이드바·렌더 분기 연결", src.includes('id: "notice-match", label: "공고 매칭", icon:') && src.includes('view === "notice-match" && <NoticeMatch') && src.includes("judge={judgeNotice}"));
+
 const [cf, nf] = process.argv.slice(2);
 if (cf && nf && fs.existsSync(cf) && fs.existsSync(nf)) {
   const cos = JSON.parse(fs.readFileSync(cf, "utf8")).rows.filter((r) => !r.deleted_at);
