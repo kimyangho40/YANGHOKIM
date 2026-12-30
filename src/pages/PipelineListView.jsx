@@ -448,20 +448,23 @@ function CompanyRow({ row, open, onToggle, onSelect, showAll, onShowAll }) {
             <button onClick={onToggle} style={{ border: "1px solid " + C.line, background: "#fff", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>{open ? "상세 닫기 ⌃" : "상세 · 이력 ⌄"}</button>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "flex-start", alignContent: "center", gap: 8, padding: "10px 18px", flexWrap: "wrap" }}>
+        {/* 2026-12-30 "밀려서 안 맞는다" 지적 — 1425px 화면에서 5번째 그래프·전체보기가 다음 줄로 밀려 그 줄만 2배로 높아졌다.
+            → 접힌 상태(최대 5개)는 한 줄 고정(nowrap)·칸 68px 고정(줄마다 같은 자리), 전체보기에서만 92px·줄바꿈.
+            → 'N월 기준' 줄은 항상 자리를 잡아(visibility) 그래프 칸 높이를 같게. */}
+        <div style={{ display: "flex", alignItems: "flex-start", alignContent: "center", gap: 6, padding: "10px 14px", flexWrap: showAll ? "wrap" : "nowrap", minWidth: 0 }}>
           {list.map(function(a) {
             var sel = open && a.group === selGroup;
             return (
               <div key={a.group} onClick={function() { pickRing(a.group); }} title={a.group + " · " + (a.status || "상태 없음") + " · " + (a.latest.year || "") + "년 " + (a.latest.month || "") + "월"}
-                style={{ width: 92, textAlign: "center", padding: "10px 0", borderRadius: 10, cursor: "pointer", border: "2px solid " + (sel ? "#3B82F6" : "transparent"), background: sel ? "#EFF6FF" : "transparent" }}>
+                style={{ flex: "0 0 " + (showAll ? 92 : 68) + "px", boxSizing: "border-box", textAlign: "center", padding: "10px 0", borderRadius: 10, cursor: "pointer", border: "2px solid " + (sel ? "#3B82F6" : "transparent"), background: sel ? "#EFF6FF" : "transparent" }}>
                 <div style={{ display: "flex", justifyContent: "center" }}><Ring bucket={a.bucket} title={a.status} /></div>
-                <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6 }}>{a.short}</div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: a.bucket.text }}>{a.bucket.label}</div>
-                {!a.isThisMonth && <div style={{ fontSize: 10, color: "#9CA3AF" }}>{a.latest.month}월 기준</div>}
+                <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.short}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: a.bucket.text, whiteSpace: "nowrap" }}>{a.bucket.label}</div>
+                <div style={{ fontSize: 10, color: "#9CA3AF", visibility: a.isThisMonth ? "hidden" : "visible", whiteSpace: "nowrap" }}>{a.latest.month}월 기준</div>
               </div>
             );
           })}
-          {more > 0 && <div onClick={onShowAll} style={{ width: 84, height: 110, border: "1.5px dashed #CBD5E1", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.blue }}>
+          {more > 0 && <div onClick={onShowAll} style={{ flex: "0 0 64px", boxSizing: "border-box", height: 110, marginTop: 8, border: "1.5px dashed #CBD5E1", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.blue }}>
             <div style={{ fontSize: 18, fontWeight: 800 }}>+{more}</div><div style={{ fontSize: 12, fontWeight: 700 }}>전체보기</div></div>}
           {row.agencies.length === 0 && <div style={{ fontSize: 13, color: C.sub }}>기관 진행 없음</div>}
         </div>

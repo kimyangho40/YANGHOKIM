@@ -66,6 +66,9 @@ function filterNoticeIndex(index, opts) {
 
 const SOURCES = [["기업마당", "기업마당"], ["중소벤처기업부 사업공고", "중기부"], ["K-Startup", "K-Startup"]];
 const sel = { fontSize: 12, padding: "6px 8px", border: "1px solid #E8E5E0", borderRadius: 6, background: "#fff", outline: "none" };
+const COMPANY_COLS = "minmax(120px, 200px) 90px minmax(120px, 200px) minmax(0, 1fr)"; // 업체명 · 담당자 · 지역·업종 · 이유
+const META_COLS = "64px 100px 170px 110px minmax(0, 1fr)"; // 출처 · 등록 · 마감 · 금액 · 기관
+const cell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: "22px" };
 const chip = function(bg, fg) { return { fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 99, background: bg, color: fg }; };
 
 function ddayText(deadline, today) {
@@ -166,13 +169,14 @@ export default function NoticeMatch({ companies, judge, fetchAllRows, assignees,
                       <a href={n.url} target="_blank" rel="noreferrer" onClick={function(e) { e.stopPropagation(); }}
                         style={{ fontSize: 13, fontWeight: 700, color: "#1A1917" }}>{n.title}</a>
                     </div>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 3, fontSize: 11, color: "#888" }}>
-                      {n.agency && <span>{n.agency}</span>}
-                      <span>{(SOURCES.filter(function(s) { return s[0] === row.source; })[0] || [0, row.source])[1]}</span>
-                      {row.posted && <span>등록 {row.posted}</span>}
-                      <span style={{ color: "#555" }}>마감 {n.deadline ? n.deadline + (dday ? " (" + dday + ")" : "") : (n.deadline_text || "공고 확인")}</span>
+                    {/* 칸 고정 — 빈 값도 칸을 비워 두어 줄마다 위치가 같게(2026-12-30 "밀려서 안 맞는다") */}
+                    <div style={{ display: "grid", gridTemplateColumns: META_COLS, gap: 8, marginTop: 3, fontSize: 11, color: "#888" }}>
+                      <span style={cell}>{(SOURCES.filter(function(s) { return s[0] === row.source; })[0] || [0, row.source])[1]}</span>
+                      <span style={cell}>{row.posted ? "등록 " + row.posted : ""}</span>
+                      <span title={n.deadline_text || ""} style={Object.assign({ color: "#555" }, cell)}>마감 {n.deadline ? n.deadline + (dday ? " (" + dday + ")" : "") : (n.deadline_text || "공고 확인")}</span>
                       {/* 20억 초과는 추출 오류로 보고 숨긴다(기업상세 「지원사업」 탭과 같은 기준) */}
-                      {r.amount_manwon && r.amount_manwon <= 200000 ? <span style={{ color: "#15803D", fontWeight: 700 }}>최대 {Number(r.amount_manwon).toLocaleString()}만원</span> : null}
+                      <span style={Object.assign({ color: "#15803D", fontWeight: 700 }, cell)}>{r.amount_manwon && r.amount_manwon <= 200000 ? "최대 " + Number(r.amount_manwon).toLocaleString() + "만원" : ""}</span>
+                      <span title={n.agency || ""} style={cell}>{n.agency || ""}</span>
                     </div>
                     {r.summary && <div style={{ fontSize: 12, color: "#444", marginTop: 3 }}>{r.summary}</div>}
                   </div>
@@ -185,11 +189,12 @@ export default function NoticeMatch({ companies, judge, fetchAllRows, assignees,
                     {row.matches.slice(0, limit).map(function(m) {
                       var c = m.company;
                       return (
-                        <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "6px 0", borderBottom: "1px solid #F0EEEA", fontSize: 12 }}>
-                          <span onClick={function() { onSelect && onSelect(c); }} style={{ fontWeight: 700, color: "#1A1917", cursor: "pointer", textDecoration: "underline" }}>{c.name}</span>
-                          <span style={{ color: "#555" }}>{c.assignee || "담당자 없음"}</span>
-                          <span style={{ color: "#888" }}>{[c.region, c.industry].filter(Boolean).join(" · ") || "지역·업종 미입력"}</span>
-                          <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        // 칸 너비 고정(grid) — flex 로 두면 업체명·담당자 길이에 따라 줄마다 칸이 밀렸다(2026-12-30 지적).
+                        <div key={c.id} style={{ display: "grid", gridTemplateColumns: COMPANY_COLS, gap: 10, alignItems: "start", padding: "6px 0", borderBottom: "1px solid #F0EEEA", fontSize: 12 }}>
+                          <span onClick={function() { onSelect && onSelect(c); }} title={c.name} style={Object.assign({ fontWeight: 700, color: "#1A1917", cursor: "pointer", textDecoration: "underline" }, cell)}>{c.name}</span>
+                          <span title={c.assignee || ""} style={Object.assign({ color: "#555" }, cell)}>{c.assignee || "담당자 없음"}</span>
+                          <span title={[c.region, c.industry].filter(Boolean).join(" · ")} style={Object.assign({ color: "#888" }, cell)}>{[c.region, c.industry].filter(Boolean).join(" · ") || "지역·업종 미입력"}</span>
+                          <span style={{ display: "flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
                             {m.why.map(function(w, i) { return <span key={"w" + i} style={chip("#F0FDF4", "#15803D")}>{w}</span>; })}
                             {m.checks.map(function(w, i) { return <span key={"c" + i} style={chip("#FEF3C7", "#B45309")}>확인 필요: {w}</span>; })}
                           </span>
