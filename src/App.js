@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import AgencySites from "./pages/AgencySites";
 import GrowthRoadmap from "./pages/GrowthRoadmap";
 import CompanyMap from "./pages/CompanyMap";
+import NoticeMatch from "./pages/NoticeMatch";
 import PipelineListView from "./pages/PipelineListView";
 
 // ── Supabase 설정 ─────────────────────────────────────────────────────────────
@@ -8001,7 +8002,7 @@ var EMBED_MENUS = [
   { id: "chat", label: "채팅", emoji: "💬" }, { id: "mytodo", label: "내 할일", emoji: "✅" },
   { id: "dashboard", label: "대시보드", emoji: "📊" }, { id: "settlement", label: "정산관리", emoji: "💰" },
   { id: "calendar", label: "캘린더", emoji: "📅" }, { id: "company-map", label: "사업장 지도", emoji: "🗺" },
-  { id: "agency-sites", label: "기관 사이트", emoji: "🔗" }, { id: "cases", label: "사례집", emoji: "📁" },
+  { id: "agency-sites", label: "기관 사이트", emoji: "🔗" }, { id: "notice-match", label: "공고 매칭", emoji: "📢" }, { id: "cases", label: "사례집", emoji: "📁" },
 ];
 // ⛳ 분할-계산 시작 — 순수 함수만(테스트가 이 구간을 소스째 떼어내 실행한다: scripts/test-split-view.mjs)
 var SPLIT_MSG = "crm-split";            // 본 화면 ↔ 칸(iframe) 사이 메시지 꼬리표
@@ -10599,6 +10600,7 @@ function CRMApp({ profile, session }) {
               { id: "list",       label: "기업 목록",   icon: "list" },
               { id: "company-map", label: "사업장 지도", icon: "map" },
               { id: "agency-sites", label: "기관 사이트", icon: "building" },
+              { id: "notice-match", label: "공고 매칭", icon: "folder" },
               { id: "growth-roadmap", label: "성장 로드맵", icon: "activity" },
               { id: "pipeline",   label: "파이프라인",  icon: "pipeline" },
               { id: "cases",      label: "사례집",      icon: "folder" },
@@ -10983,6 +10985,8 @@ function CRMApp({ profile, session }) {
                 짝: src/pages/GrowthRoadmap.jsx · 성장로드맵_growth_paths.sql */}
             {view === "growth-roadmap" && <GrowthRoadmap supabase={supabase} />}
             {view === "company-map" && <CompanyMap supabase={supabase} companies={companies} setCompanies={setCompanies} onSelect={openCompany} stageColors={STAGE_COLORS} assignees={assignees} />}
+            {/* 📢 공고 매칭 — 공고 기준 역방향 매칭(src/pages/NoticeMatch.jsx). 판정은 ⛳ 공고매칭 judgeNotice 를 그대로 넘긴다 */}
+            {view === "notice-match" && <NoticeMatch companies={companies} judge={judgeNotice} fetchAllRows={fetchAllRows} assignees={ASSIGNEES} onSelect={openCompany} />}
             {view === "stagnant" && <StagnantView stagnant={stagnant} onSelect={setSelectedCompany} />}
             {view === "olddocs" && <OldDocsView companies={companies} setCompanies={setCompanies} onSelect={setSelectedCompany} />}
             {view === "members" && profile.role === "admin" && <MembersView profiles={profiles} onRefresh={fetchAll} showToast={showToast} />}
